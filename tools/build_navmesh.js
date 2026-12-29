@@ -1,8 +1,8 @@
 import { readFileSync, writeFileSync } from 'node:fs'
-import { createCollisionWorld } from '../src/game/collisionWorld.js'
+import { createCollisionWorld } from '../src/game/simulation/collisionWorld.ts'
 
 // Bake a clearance-aware triangulated navigation surface from the map layout.
-const layout = JSON.parse(readFileSync(new URL('../src/data/map-layout.json', import.meta.url)))
+const layout = JSON.parse(readFileSync(new URL('../src/game/data/map-layout.json', import.meta.url)))
 const world = createCollisionWorld(layout)
 const spacing = 0.85
 const radius = 0.34
@@ -78,5 +78,5 @@ for (let row = 0; row < rows; row++) {
   }
 }
 const output = { version: 1, radius, height, jumpHeight, vertices, triangles, jumpLinks }
-writeFileSync(new URL('../src/data/navmesh.json', import.meta.url), JSON.stringify(output))
+writeFileSync(new URL('../src/game/data/navmesh.json', import.meta.url), JSON.stringify(output))
 console.log(`Baked ${vertices.length} vertices, ${triangles.length} triangles and ${jumpLinks.length} jump links.`)

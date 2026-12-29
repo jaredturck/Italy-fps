@@ -614,7 +614,7 @@ layout = {
     ],
     "spawn": {"x":xy((730,682))[0],"z":-xy((730,682))[1]},
 }
-layout_path=ROOT/"src/data/map-layout.json"
+layout_path=ROOT/"src/game/data/map-layout.json"
 layout_path.parent.mkdir(parents=True,exist_ok=True)
 layout_path.write_text(json.dumps(layout,separators=(",",":"))+"\n")
 
