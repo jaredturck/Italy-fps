@@ -11,7 +11,16 @@ npm install
 npm run dev
 ```
 
-Open the URL printed by Vite. Click the home canvas to focus it, then use WASD or the arrow keys to walk. Drag to look around. The map uses the same building and wall footprints for navigation collision. The Map and Architecture pages show the plan and Blender renders.
+Open the URL printed by Vite. Click the game canvas to capture the mouse.
+
+- **W / A / S / D** or **arrow keys** move the player.
+- **Mouse** turns the camera.
+- **Space** jumps when grounded.
+- **Esc** releases the mouse. If pointer capture is unavailable, drag to look.
+
+The player collides with buildings, walls, the fountain, planters, trees and benches. The physics simulation handles gravity, landing, wall sliding and map boundaries. The Map and Architecture pages show the plan and Blender renders.
+
+Run the physics tests with `npm test`.
 
 For a production build and local preview, run `npm run build` and `npm run preview`. Configure production hosting to serve `index.html` for `/map` and `/architecture`.
 

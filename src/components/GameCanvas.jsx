@@ -26,10 +26,10 @@ export function GameCanvas() {
 
   return (
     <>
-      <canvas ref={canvasRef} className="game-canvas" tabIndex={0} aria-label="Game map. Use WASD or arrow keys to move and drag to look." />
+      <canvas ref={canvasRef} className="game-canvas" tabIndex={0} aria-label="Game map. Click to capture the mouse. Use WASD to move, Space to jump, and Escape to release the mouse." />
       {error
         ? <p className="content-width game-hint" role="status">{error}</p>
-        : <p className="content-width game-hint">Click the game to move with WASD or arrow keys. Drag to look around.</p>}
+        : <p className="content-width game-hint">Click to capture the mouse. Move with WASD or arrow keys, jump with Space, and press Esc to release. Drag to look if capture is unavailable.</p>}
     </>
   )
 }

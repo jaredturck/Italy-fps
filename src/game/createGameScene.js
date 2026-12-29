@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { createWalkNavigation } from './walkNavigation'
+import { createPlayerController } from './playerController'
 
 function disposeModel(model) {
   const geometries = new Set()
@@ -38,7 +38,7 @@ export function createGameScene(canvas) {
   sun.shadow.normalBias = 0.035
   scene.add(sun, sun.target)
 
-  const navigation = createWalkNavigation(canvas, camera)
+  const player = createPlayerController(canvas, camera)
   let disposed = false
   let model
   const ready = new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/italian-quarter.glb`).then((gltf) => {
@@ -56,6 +56,7 @@ export function createGameScene(canvas) {
     })
     scene.add(model)
     renderer.shadowMap.needsUpdate = true
+    player.setEnabled(true)
   })
 
   function resize() {
@@ -73,7 +74,7 @@ export function createGameScene(canvas) {
   renderer.setAnimationLoop((time) => {
     const delta = last ? (time - last) / 1000 : 0
     last = time
-    navigation.update(delta)
+    player.update(delta)
     renderer.render(scene, camera)
   })
 
@@ -82,7 +83,7 @@ export function createGameScene(canvas) {
     dispose() {
       disposed = true
       observer.disconnect()
-      navigation.dispose()
+      player.dispose()
       renderer.setAnimationLoop(null)
       if (model) disposeModel(model)
       sun.shadow.map?.dispose()

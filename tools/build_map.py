@@ -398,9 +398,11 @@ print("Building courtyard and street furniture",flush=True)
 courtcol=collection("08 • Courtyard")
 walls=Mesh()
 COLLISION_WALLS=[]
+COLLISION_WALL_HEIGHTS=[]
 def wall(p,q,thickness,height,paint):
     a,b=xy(p),xy(q)
     height += len(COLLISION_WALLS)*.015  # Separate intersecting cap surfaces.
+    COLLISION_WALL_HEIGHTS.append(height+.31)
     dx,dy=b[0]-a[0],b[1]-a[1]
     length=math.hypot(dx,dy)
     angle=math.atan2(dy,dx)
@@ -586,12 +588,30 @@ for screen in bpy.data.screens:
 
 def to_three(poly):
     return [[x,-y] for x,y in poly]
+def bench_footprint(point):
+    x,y=xy(point)
+    z=-y
+    return {"polygon": [[x-.875,z-.34],[x+.875,z-.34],[x+.875,z+.34],[x-.875,z+.34]], "height": .63}
+
 layout = {
     "ground": to_three(GROUND),
-    "solids": [to_three(p) for p in FOOTPRINTS+COLLISION_WALLS],
-    "circles": [{"x":xy(p)[0],"z":-xy(p)[1],"radius":r}
-        for p,r in [((730,560),3.35),((630,480),1.58),((847,480),1.58),
-                    ((634,660),1.58),((847,653),1.58)]],
+    "solids": [
+        {"polygon": to_three(poly), "height": floors*3.05+.35}
+        for poly, (_, _, floors, _) in zip(FOOTPRINTS, BUILDINGS)
+    ] + [
+        {"polygon": to_three(poly), "height": height}
+        for poly,height in zip(COLLISION_WALLS,COLLISION_WALL_HEIGHTS)
+    ] + [bench_footprint(p) for p in [(610,555),(855,565),(700,455),(768,680)]],
+    "circles": [
+        {"x":xy(p)[0],"z":-xy(p)[1],"radius":radius,"height":height}
+        for p,radius,height in [
+            ((730,560),3.35,.91),((730,560),.82,2.46),
+            ((630,480),1.58,.43),((847,480),1.58,.43),
+            ((634,660),1.58,.43),((847,653),1.58,.43),
+            ((630,480),.27,3.2),((847,480),.27,3.2),
+            ((634,660),.27,3.2),((847,653),.27,3.2),
+        ]
+    ],
     "spawn": {"x":xy((730,682))[0],"z":-xy((730,682))[1]},
 }
 layout_path=ROOT/"src/data/map-layout.json"
