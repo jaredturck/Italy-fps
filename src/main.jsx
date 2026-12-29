@@ -8,7 +8,7 @@ import { ArchitecturePage } from './pages/ArchitecturePage'
 import './styles.css'
 
 createRoot(document.getElementById('root')).render(
-  <BrowserRouter>
+  <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<Home />} />

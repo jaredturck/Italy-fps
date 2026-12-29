@@ -25,7 +25,7 @@ export function ArchitecturePage() {
         <h2 id="characters-title">Character models</h2>
         <div className="render-grid">
           <figure className="render-card character-lineup">
-            <img src="/architecture/character-lineup.webp" alt="Four rigged uniformed characters in olive, forest, sand and slate camouflage" loading="lazy" />
+            <img src={`${import.meta.env.BASE_URL}architecture/character-lineup.webp`} alt="Four rigged uniformed characters in olive, forest, sand and slate camouflage" loading="lazy" />
             <figcaption>
               <h3>Player and NPC lineup</h3>
               <p>The player is followed by the Ridge, Dune and Slate NPC variants.</p>

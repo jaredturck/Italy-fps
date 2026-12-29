@@ -25,7 +25,7 @@ export function MapPage() {
       </div>
       <div className="map-layout">
         <figure className="map-figure">
-          <img src="/maps/map-1.webp" alt="Top-down map with red building footprints, green paths, and a central courtyard containing a fountain and four trees." />
+          <img src={`${import.meta.env.BASE_URL}maps/map-1.webp`} alt="Top-down map with red building footprints, green paths, and a central courtyard containing a fountain and four trees." />
           <figcaption>Map 01 · Layout concept</figcaption>
         </figure>
         <section className="map-details" aria-labelledby="map-details-title">
