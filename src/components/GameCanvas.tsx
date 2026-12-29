@@ -1,0 +1,120 @@
+import { useEffect, useRef, useState } from "react";
+import DefeatOverlay from "./DefeatOverlay";
+import Hud from "./Hud";
+import PauseMenu from "./PauseMenu";
+import type { HudHit } from "./Hud";
+import { SCOPE_ZOOMS, scopeFov } from "../game/simulation/weaponState";
+import type { PlayerWeaponChange } from "../game/input/playerController";
+import type { GameAmmoChange, GameHandle } from "../game/scene/createGameScene";
+import { normalizeSensitivity, readSettings, saveSettings } from "../general/settings";
+import type { SettingsStorage } from "../general/settings";
+
+type HudState = {
+  isPaused: boolean;
+  weapon: PlayerWeaponChange;
+  scopedShot: number;
+  ammo: GameAmmoChange;
+  health: number;
+  damageCount: number;
+  hit: HudHit;
+  error: string;
+};
+
+const INITIAL_HUD_STATE: HudState = {
+  isPaused: false,
+  weapon: { weapon: "rifle", scopeLevel: 0 },
+  scopedShot: 0,
+  ammo: { rounds: 30, magazines: 0, reserve: 60, reloading: false },
+  health: 100,
+  damageCount: 0,
+  hit: { count: 0, eliminated: false },
+  error: ""
+};
+
+const CONTENT_WIDTH = "mx-auto w-[min(100%_-_96px,1320px)] max-[800px]:w-[min(100%_-_48px,1320px)] max-[600px]:w-[calc(100%_-_32px)]";
+const CANVAS_HEIGHTS = "[height:clamp(400px,calc(100vh_-_210px),1440px)] supports-[height:100svh]:[height:clamp(400px,calc(100svh_-_210px),1440px)] min-[801px]:[height:clamp(440px,calc(100vh_-_176px),1440px)] min-[801px]:supports-[height:100svh]:[height:clamp(440px,calc(100svh_-_176px),1440px)] max-[600px]:[height:clamp(360px,calc(100vh_-_210px),1000px)] max-[600px]:supports-[height:100svh]:[height:clamp(360px,calc(100svh_-_210px),1000px)]";
+
+function getStorage(): SettingsStorage | undefined {
+  try { return window.localStorage; } catch { return undefined; }
+}
+
+export default function GameCanvas() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const gameRef = useRef<GameHandle | null>(null);
+  const [sensitivity, setSensitivity] = useState(() => readSettings(getStorage()).sensitivity);
+  const sensitivityRef = useRef(sensitivity);
+  const [hud, setHud] = useState<HudState>(INITIAL_HUD_STATE);
+
+  useEffect(() => {
+    let game: GameHandle | undefined;
+    let cancelled = false;
+    import("../game/scene/createGameScene")
+      .then(({ createGameScene }) => {
+        if (cancelled) return;
+        game = createGameScene(canvasRef.current!, {
+          onPauseChange(value) {
+            if (!cancelled) {
+              setHud((current) => ({ ...current, isPaused: value, scopedShot: value ? 0 : current.scopedShot }));
+            }
+          },
+          onWeaponChange(value) {
+            if (!cancelled) {
+              setHud((current) => ({ ...current, weapon: value, scopedShot: 0 }));
+            }
+          },
+          onScopedShot() {
+            if (!cancelled) setHud((current) => ({ ...current, scopedShot: current.scopedShot + 1 }));
+          },
+          onAmmoChange(value) {
+            if (!cancelled) setHud((current) => ({ ...current, ammo: value }));
+          },
+          onHealthChange(value) {
+            if (!cancelled) setHud((current) => ({ ...current, health: value }));
+          },
+          onDamage() {
+            if (!cancelled) setHud((current) => ({ ...current, damageCount: current.damageCount + 1 }));
+          },
+          onHit(value) {
+            if (!cancelled) setHud((current) => ({ ...current, hit: { eliminated: value.eliminated, count: current.hit.count + 1 } }));
+          }
+        });
+        gameRef.current = game;
+        game.setSensitivity(sensitivityRef.current);
+        return game.ready;
+      })
+      .catch((cause) => {
+        if (cancelled) return;
+        console.error("Unable to start the game scene.", cause);
+        setHud((current) => ({ ...current, error: "The map could not be loaded. Check WebGL support and try refreshing the page." }));
+      });
+    return () => {
+      cancelled = true;
+      game?.dispose();
+      gameRef.current = null;
+    };
+  }, []);
+
+  function changeSensitivity(value: number) {
+    const next = normalizeSensitivity(value);
+    sensitivityRef.current = next;
+    setSensitivity(next);
+    gameRef.current?.setSensitivity(next);
+    saveSettings(getStorage(), { sensitivity: next });
+  }
+
+  const zoom = SCOPE_ZOOMS[hud.weapon.scopeLevel];
+
+  return (
+    <>
+      <div className={`${CONTENT_WIDTH} relative`}>
+        <canvas ref={canvasRef} className={`block w-full bg-[#e2efec] rounded-[10px] shadow-[0_0_0_1px_#d4d9ce,0_8px_24px_#26342c12] cursor-grab [touch-action:none] active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-green focus-visible:[outline-offset:-2px] ${CANVAS_HEIGHTS}`} tabIndex={hud.isPaused ? -1 : 0} aria-label="Game map. Use WASD to move, G to equip smoke, R to reload, and Escape to pause." />
+        <Hud isPaused={hud.isPaused} weapon={hud.weapon} ammo={hud.ammo} health={hud.health} damageCount={hud.damageCount} hit={hud.hit} scopedShot={hud.scopedShot} zoom={zoom} fov={scopeFov(zoom)} />
+        {hud.health === 0 && <DefeatOverlay onRespawn={() => gameRef.current?.respawnPlayer()} />}
+        {hud.isPaused && <PauseMenu sensitivity={sensitivity} onSensitivityChange={changeSensitivity} onResume={() => gameRef.current?.resume()} />}
+      </div>
+      {hud.error
+        ? <p className={`${CONTENT_WIDTH} mt-[10px] text-muted text-[13px] leading-[1.5]`} role="status">{hud.error}</p>
+        : <p className={`${CONTENT_WIDTH} mt-[10px] text-muted text-[13px] leading-[1.5]`}>Click to capture the mouse. Tap left click for one shot or hold it to fire the rifle continuously. Move with WASD or arrows, hold Shift to walk, and jump with Space. R reloads and Q switches weapons. Hold right mouse to aim with the AK-47 or click to cycle AWP zoom. G equips smoke. Left click throws short and right click throws long. Esc pauses.</p>}
+    </>
+  );
+}

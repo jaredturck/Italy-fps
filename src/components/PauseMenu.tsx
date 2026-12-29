@@ -1,0 +1,35 @@
+import { useEffect, useRef } from "react";
+import { DEFAULT_SENSITIVITY, SENSITIVITY_RANGE } from "../general/settings";
+
+type PauseMenuProps = {
+  sensitivity: number;
+  onSensitivityChange: (value: number) => void;
+  onResume: () => void;
+};
+
+const PANEL_FOCUS = "focus-visible:outline-[3px] focus-visible:outline-solid focus-visible:outline-green focus-visible:outline-offset-[3px]";
+
+export default function PauseMenu({ sensitivity, onSensitivityChange, onResume }: PauseMenuProps) {
+  const resumeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    resumeRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  return (
+    <section className="absolute inset-0 z-[2] grid place-items-center p-4 rounded-[10px] bg-[#172b25a6] backdrop-blur-[3px]" aria-labelledby="pause-heading">
+      <div className="w-[min(100%,340px)] p-[26px] border border-[#d6d9cc] rounded-xl bg-cream shadow-[0_12px_40px_#10251c45] text-center">
+        <h2 id="pause-heading" className="font-serif text-[30px] font-medium tracking-[-0.045em] text-pine">Game paused</h2>
+        <p className="mt-2 text-muted text-[15px] leading-[1.5]">Your position will stay here while the game is paused.</p>
+        <div className="grid gap-[10px] my-[18px] py-[14px] border-y border-line text-left">
+          <h3 className="text-[17px] font-bold">Settings</h3>
+          <label className="flex justify-between gap-3 text-sm" htmlFor="mouse-sensitivity">Mouse sensitivity <output className="[font-variant-numeric:tabular-nums]" htmlFor="mouse-sensitivity">{sensitivity.toFixed(2)}×</output></label>
+          <input id="mouse-sensitivity" className={`w-full accent-green ${PANEL_FOCUS}`} type="range" min={SENSITIVITY_RANGE.min} max={SENSITIVITY_RANGE.max}
+            step={SENSITIVITY_RANGE.step} value={sensitivity} onChange={(event) => onSensitivityChange(Number(event.target.value))} />
+          <button className={`justify-self-start w-auto m-0 px-0 py-[3px] border-0 rounded-[7px] bg-transparent text-[13px] text-pine underline [font-weight:650] cursor-pointer hover:bg-transparent hover:text-pine-dark ${PANEL_FOCUS}`} type="button" onClick={() => onSensitivityChange(DEFAULT_SENSITIVITY)}>Reset sensitivity</button>
+        </div>
+        <button ref={resumeRef} className={`w-full mt-5 px-4 py-[11px] border-0 rounded-[7px] bg-pine text-white [font-weight:650] cursor-pointer hover:bg-pine-dark ${PANEL_FOCUS}`} type="button" onClick={onResume}>Resume game</button>
+      </div>
+    </section>
+  );
+}
