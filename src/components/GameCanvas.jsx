@@ -26,7 +26,7 @@ export function GameCanvas() {
 
   return (
     <>
-      <canvas ref={canvasRef} className="game-canvas" tabIndex={0} aria-label="Game map. Click to capture the mouse. Use WASD to move, Space to jump, and Escape to release the mouse." />
+      <canvas ref={canvasRef} className="game-canvas content-width" tabIndex={0} aria-label="Game map. Click to capture the mouse. Use WASD to move, Space to jump, and Escape to release the mouse." />
       {error
         ? <p className="content-width game-hint" role="status">{error}</p>
         : <p className="content-width game-hint">Click to capture the mouse. Move with WASD or arrow keys, jump with Space, and press Esc to release. Drag to look if capture is unavailable.</p>}

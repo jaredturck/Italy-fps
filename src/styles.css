@@ -39,7 +39,13 @@ h1, h2 { font-family: Georgia, "Times New Roman", serif; }
 h1 { font-size: clamp(42px, 5.2vw, 76px); font-weight: 500; line-height: 1.06; letter-spacing: -.055em; }
 .home-intro { padding-block: 34px 28px; }
 .home-intro p, .page-intro p { color: var(--muted); font-size: clamp(16px, 1.4vw, 19px); line-height: 1.55; margin-top: 10px; max-width: 760px; }
-.game-canvas { display: block; width: 100%; height: clamp(340px, 53vh, 680px); background: #e2efec; }
+.game-canvas {
+  display: block;
+  height: clamp(480px, 76vh, 960px);
+  background: #e2efec;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px #d4d9ce, 0 8px 24px #26342c12;
+}
 .canvas-error { padding: 12px 24px; color: #893d2c; background: #fff0e8; }
 .home-explore { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding-block: 26px 36px; }
 .home-explore h2, .map-details h2, .render-section h2, .planned-section h2 { font-size: clamp(24px, 2.3vw, 34px); font-weight: 500; letter-spacing: -.045em; line-height: 1.2; }
@@ -83,7 +89,7 @@ h1 { font-size: clamp(42px, 5.2vw, 76px); font-weight: 500; line-height: 1.06; l
   .site-nav { gap: 14px; }
   .nav-link { font-size: 13px; }
   .home-intro { padding-block: 24px 20px; }
-  .game-canvas { height: 46vh; min-height: 300px; }
+  .game-canvas { height: clamp(360px, 70vh, 640px); }
   .home-explore { align-items: flex-start; flex-direction: column; padding-block: 20px 28px; gap: 12px; }
   .inner-page { padding-block: 26px 36px; }
   .map-details, .planned-grid, .render-grid { grid-template-columns: 1fr; }
@@ -105,8 +111,3 @@ h1 { font-size: clamp(42px, 5.2vw, 76px); font-weight: 500; line-height: 1.06; l
 .game-canvas:active { cursor: grabbing; }
 .game-canvas:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
 .game-hint { margin-top: 10px; color: var(--muted); font-size: 13px; line-height: 1.5; }
-
-.game-canvas { height: clamp(420px, 65vh, 850px); }
-@media (max-width: 600px) {
-  .game-canvas { height: 52vh; min-height: 320px; }
-}
