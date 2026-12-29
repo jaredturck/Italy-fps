@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createWeaponState, scopeFov, SCOPE_ZOOMS, BASE_FOV } from '../src/game/weaponState.js'
+import { createWeaponState, scopeFov, SCOPE_ZOOMS, BASE_FOV } from '../src/game/simulation/weaponState.ts'
 
 test('AWP clicks cycle through both zoom levels and back to hip view', () => {
   assert.deepEqual(SCOPE_ZOOMS, [1, 2.5, 10])

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { viewModelContacts } from '../src/game/viewModelContacts.js'
+import { viewModelContacts } from '../src/game/viewmodel/viewModelContacts.ts'
 
 test('visual contacts follow the prop transform and reload motion', () => {
   const pivot = new THREE.Group()

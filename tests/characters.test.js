@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { loadCharacterRig } from './helpers/characterRig.js'
-import { poseArm } from '../src/game/playerBody.js'
+import { poseArm } from '../src/game/viewmodel/playerBody.ts'
 
 test('all four character exports contain a skinned humanoid rig', async () => {
   for (const name of ['player', 'ridge', 'dune', 'slate']) {

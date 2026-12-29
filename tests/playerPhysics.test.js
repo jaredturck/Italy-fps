@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { createCollisionWorld } from '../src/game/collisionWorld.js'
-import { createPlayerPhysics, PLAYER } from '../src/game/playerPhysics.js'
+import { createCollisionWorld } from '../src/game/simulation/collisionWorld.ts'
+import { createPlayerPhysics, PLAYER } from '../src/game/simulation/playerPhysics.ts'
 
 const square = (x0, z0, x1, z1) => [[x0,z0],[x1,z0],[x1,z1],[x0,z1]]
 const layout = {
@@ -84,7 +84,7 @@ test('blocks a circle and detects an overhead collider', () => {
 })
 
 test('the actual map has a valid spawn and height for every collider', () => {
-  const actual = JSON.parse(readFileSync(new URL('../src/data/map-layout.json', import.meta.url), 'utf8'))
+  const actual = JSON.parse(readFileSync(new URL('../src/game/data/map-layout.json', import.meta.url), 'utf8'))
   assert.ok([...actual.solids, ...actual.circles].every((c) => c.height > (c.bottom ?? 0)))
   const world = createCollisionWorld(actual)
   assert.equal(world.canOccupy(actual.spawn.x, 0, actual.spawn.z, PLAYER.radius, PLAYER.height), true)

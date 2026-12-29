@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createFireControl, RIFLE_SHOT_INTERVAL } from '../src/game/fireControl.js'
+import { createFireControl, RIFLE_SHOT_INTERVAL } from '../src/game/simulation/fireControl.ts'
 
 test('a tap fires once and release stops repeat', () => {
   const shots = []

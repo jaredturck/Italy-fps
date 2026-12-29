@@ -2,9 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
-import { createNavigation } from '../src/game/navigation.js'
-import { createNpcManager } from '../src/game/npcManager.js'
-import { createHealth, damageForZone } from '../src/game/health.js'
+import { createNavigation } from '../src/game/simulation/navigation.ts'
+import { createNpcManager } from '../src/game/scene/npcManager.ts'
+import { createHealth, damageForZone } from '../src/game/simulation/health.ts'
 
 test('health uses distinct zones and clamps at zero', () => {
   const health = createHealth()
@@ -46,8 +46,8 @@ test('the sniper uses its own game damage values', () => {
 })
 
 test('NPCs spawn, walk, accept visible hits and respawn', async () => {
-  const mesh = JSON.parse(readFileSync(new URL('../src/data/navmesh.json', import.meta.url)))
-  const layout = JSON.parse(readFileSync(new URL('../src/data/map-layout.json', import.meta.url)))
+  const mesh = JSON.parse(readFileSync(new URL('../src/game/data/navmesh.json', import.meta.url)))
+  const layout = JSON.parse(readFileSync(new URL('../src/game/data/map-layout.json', import.meta.url)))
   const nav = createNavigation(mesh, layout)
   const scene = new THREE.Scene()
   let seed = 42

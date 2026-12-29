@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createSprayMotion, RIFLE_PATTERN, spreadToNdc } from '../src/game/sprayMotion.js'
+import { createSprayMotion, RIFLE_PATTERN, spreadToNdc } from '../src/game/simulation/sprayMotion.ts'
 
 test('the full pattern has 30 points, rises and changes direction', () => {
   assert.equal(RIFLE_PATTERN.length, 30)

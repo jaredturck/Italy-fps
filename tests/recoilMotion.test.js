@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createRecoilMotion } from '../src/game/recoilMotion.js'
+import { createRecoilMotion } from '../src/game/simulation/recoilMotion.ts'
 
 test('aimed kicks are smaller and the AWP has the larger game animation', () => {
   function kick(weapon, aimed) {

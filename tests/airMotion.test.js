@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createAirMotion } from '../src/game/airMotion.js'
+import { createAirMotion } from '../src/game/simulation/airMotion.ts'
 
 test('jump motion responds to ascent, descent and landing, then settles', () => {
   const motion = createAirMotion()

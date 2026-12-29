@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createViewModelMotion } from '../src/game/viewModelMotion.js'
+import { createViewModelMotion } from '../src/game/viewmodel/viewModelMotion.ts'
 
 test('standing still produces no bob and walking settles back to rest', () => {
   const motion = createViewModelMotion()

@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { createNavigation } from '../src/game/navigation.js'
-import { createCollisionWorld } from '../src/game/collisionWorld.js'
+import { createNavigation } from '../src/game/simulation/navigation.ts'
+import { createCollisionWorld } from '../src/game/simulation/collisionWorld.ts'
 
-const mesh = JSON.parse(readFileSync(new URL('../src/data/navmesh.json', import.meta.url)))
-const layout = JSON.parse(readFileSync(new URL('../src/data/map-layout.json', import.meta.url)))
+const mesh = JSON.parse(readFileSync(new URL('../src/game/data/navmesh.json', import.meta.url)))
+const layout = JSON.parse(readFileSync(new URL('../src/game/data/map-layout.json', import.meta.url)))
 
 test('baked navigation vertices and jump arcs have collision clearance', () => {
   const world = createCollisionWorld(layout)

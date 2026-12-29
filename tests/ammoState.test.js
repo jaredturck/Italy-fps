@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createAmmoState, AMMO_CONFIG } from '../src/game/ammoState.js'
-import { reloadPose } from '../src/game/reloadPose.js'
+import { createAmmoState, AMMO_CONFIG } from '../src/game/simulation/ammoState.ts'
+import { reloadPose } from '../src/game/viewmodel/reloadPose.ts'
 
 function finishReload(ammo) {
   let completed = false

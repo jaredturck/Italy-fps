@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { createViewModelPose, PROP_SCALE, SIGHT_HEIGHT, REAR_SIGHT_X, REAR_SIGHT_DEPTH } from '../src/game/viewModelPose.js'
+import { createViewModelPose, PROP_SCALE, SIGHT_HEIGHT, REAR_SIGHT_X, REAR_SIGHT_DEPTH } from '../src/game/viewmodel/viewModelPose.ts'
 
 test('aim aligns both visual sight anchors with the camera center', () => {
   const pose = createViewModelPose()

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { cloudSegmentLength, cloudSize, createSmokeSimulation, SMOKE } from '../src/game/smokeSimulation.js'
+import { cloudSegmentLength, cloudSize, createSmokeSimulation, SMOKE } from '../src/game/simulation/smokeSimulation.ts'
 
 const layout = {
   ground: [[-40, -40], [40, -40], [40, 40], [-40, 40]],

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { normalizeSensitivity, readSettings, saveSettings } from '../src/game/settings.js'
+import { normalizeSensitivity, readSettings, saveSettings } from '../src/general/settings.ts'
 
 test('sensitivity is bounded, persisted and recovers from unavailable storage', () => {
   let value

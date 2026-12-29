@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createPlayerController } from '../src/game/playerController.js'
+import { createPlayerController } from '../src/game/input/playerController.ts'
 
 function emit(target, type, properties = {}) {
   const event = new Event(type, { cancelable: true })
@@ -31,10 +31,17 @@ function setup() {
   const shots = []
   const throws = []
   const equipment = []
-  const controller = createPlayerController(canvas, camera, () => {
-    pauses++
-    controller.setEnabled(false)
-  }, (state) => equipment.push(state), (shot) => shots.push(shot), undefined, () => true, (long) => throws.push(long))
+  const controller = createPlayerController(canvas, camera, {
+    onPause: () => {
+      pauses++
+      controller.setEnabled(false)
+    },
+    onWeaponChange: (state) => equipment.push(state),
+    onFire: (shot) => shots.push(shot),
+    onReload: undefined,
+    canAim: () => true,
+    onThrowSmoke: (long) => throws.push(long),
+  })
   controller.setEnabled(true)
   return {
     windowTarget, documentTarget, canvas, camera, controller, shots, throws, equipment,

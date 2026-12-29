@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createNpcBehavior, NPC_TUNING } from '../src/game/npcBehavior.js'
+import { createNpcBehavior, NPC_TUNING } from '../src/game/simulation/npcBehavior.ts'
 
 const npc = { x: 0, z: 0, yaw: 0 }
 const player = { x: 0, z: 10, speed: 0 }

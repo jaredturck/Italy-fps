@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { findWallImpact } from '../src/game/impactDecals.js'
+import { findWallImpact } from '../src/game/scene/impactDecals.ts'
 
 function target(mesh) {
   mesh.updateMatrixWorld(true)

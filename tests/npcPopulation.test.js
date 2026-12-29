@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { createNpcManager } from '../src/game/npcManager.js'
+import { createNpcManager } from '../src/game/scene/npcManager.ts'
 
 test('five independently named NPCs spawn using available character models', async () => {
   const scene = new THREE.Scene()
