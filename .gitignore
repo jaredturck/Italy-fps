@@ -20,6 +20,7 @@ __pycache__/
 *.glb
 !/public/models/vesper-72.glb
 !/public/models/alpine-90.glb
+!/public/models/italian-quarter.glb
 !/public/models/characters/*.glb
 *.tif
 *.tiff
