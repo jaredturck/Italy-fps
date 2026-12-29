@@ -1,0 +1,26 @@
+# Dependencies and generated builds
+node_modules/
+dist/
+.vite/
+*.log
+__pycache__/
+*.py[cod]
+
+# Local settings and operating-system files
+.env
+.env.*
+!.env.example
+*.local
+.DS_Store
+
+# Original references and large Blender assets
+/images/
+*.blend
+*.blend[0-9]*
+*.glb
+*.tif
+*.tiff
+
+# Full-resolution working renders; publish the smaller WebP copies
+/public/architecture/*.png
+/public/maps/*.png

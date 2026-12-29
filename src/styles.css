@@ -1,0 +1,112 @@
+@import "tailwindcss";
+
+:root {
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #26342c;
+  background: #faf7f0;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  --paper: #faf7f0;
+  --ink: #26342c;
+  --muted: #58645b;
+  --green: #27805e;
+  --coral: #df5547;
+  --teal: #26827e;
+  --line: #dedfd4;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; }
+a { color: inherit; text-decoration: none; }
+a:focus-visible { outline: 3px solid var(--green); outline-offset: 4px; border-radius: 3px; }
+.content-width { width: min(100% - 96px, 1320px); margin-inline: auto; }
+.site-header { background: #fffdf8; border-bottom: 1px solid var(--line); }
+.header-content { min-height: 72px; gap: 20px; }
+.wordmark { gap: 11px; flex-shrink: 0; font-size: 21px; font-weight: 750; letter-spacing: -.055em; }
+.flag-mark { display: inline-flex; width: 34px; height: 26px; overflow: hidden; border-radius: 5px; border: 1px solid #d8d8cc; }
+.flag-mark i { flex: 1; }
+.flag-mark i:first-child { background: var(--green); }
+.flag-mark i:nth-child(2) { background: #fffdf8; }
+.flag-mark i:last-child { background: var(--coral); }
+.site-nav { gap: 30px; align-self: stretch; }
+.nav-link { position: relative; display: flex; align-items: center; font-size: 15px; font-weight: 550; color: var(--muted); transition: color .15s; }
+.nav-link:hover, .nav-link.is-active { color: var(--ink); }
+.nav-link.is-active::after { content: ""; position: absolute; height: 3px; bottom: -1px; left: 0; right: 0; background: var(--coral); border-radius: 3px 3px 0 0; }
+
+h1, h2, h3, p, figure { margin: 0; }
+h1, h2 { font-family: Georgia, "Times New Roman", serif; }
+h1 { font-size: clamp(42px, 5.2vw, 76px); font-weight: 500; line-height: 1.06; letter-spacing: -.055em; }
+.home-intro { padding-block: 34px 28px; }
+.home-intro p, .page-intro p { color: var(--muted); font-size: clamp(16px, 1.4vw, 19px); line-height: 1.55; margin-top: 10px; max-width: 760px; }
+.game-canvas { display: block; width: 100%; height: clamp(340px, 53vh, 680px); background: #e2efec; }
+.canvas-error { padding: 12px 24px; color: #893d2c; background: #fff0e8; }
+.home-explore { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding-block: 26px 36px; }
+.home-explore h2, .map-details h2, .render-section h2, .planned-section h2 { font-size: clamp(24px, 2.3vw, 34px); font-weight: 500; letter-spacing: -.045em; line-height: 1.2; }
+.explore-links { display: flex; gap: 10px; }
+.explore-links a { display: inline-flex; align-items: center; justify-content: space-between; gap: 20px; padding: 10px 15px; border: 1px solid #d6d9cc; border-radius: 7px; background: #fffdf8; font-size: 14px; font-weight: 600; transition: border-color .15s, background .15s; }
+.explore-links a:hover { border-color: var(--green); background: #eef5e9; }
+.explore-links span { color: var(--green); font-size: 17px; line-height: 1; }
+
+.inner-page { padding-block: 42px 60px; }
+.page-intro { margin-bottom: 26px; }
+.map-layout { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(250px, .85fr); gap: 24px; align-items: start; }
+.map-figure { overflow: hidden; border: 1px solid #d3d5c8; border-radius: 9px; background: #fffdf8; }
+.map-figure img { display: block; width: 100%; height: auto; background: #111; }
+.map-figure figcaption { padding: 12px 16px; color: var(--muted); font-size: 13px; }
+.map-details { display: grid; gap: 12px; }
+.map-details h2 { margin-bottom: 2px; }
+.detail-card { padding: 17px 19px; background: #fffdf8; border: 1px solid var(--line); border-left: 4px solid var(--green); border-radius: 8px; }
+.detail-coral { border-left-color: var(--coral); }
+.detail-teal { border-left-color: var(--teal); }
+.detail-card h3, .render-card h3 { font-size: 18px; font-weight: 700; letter-spacing: -.035em; }
+.detail-card p, .render-card p, .empty-renders { color: var(--muted); font-size: 15px; line-height: 1.55; margin-top: 5px; }
+.render-section, .planned-section { margin-top: 30px; }
+.empty-renders { margin-top: 10px; }
+.planned-grid, .render-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px; margin-top: 14px; }
+.render-card { overflow: hidden; background: #fffdf8; border: 1px solid var(--line); border-radius: 8px; }
+.render-card img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.render-card figcaption { padding: 15px 17px; }
+
+@media (max-width: 800px) {
+  .content-width { width: min(100% - 48px, 1320px); }
+  .map-layout { grid-template-columns: 1fr; }
+  .map-details { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .map-details h2 { grid-column: 1 / -1; }
+  .planned-grid, .render-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .content-width { width: calc(100% - 32px); }
+  .header-content { min-height: 62px; gap: 12px; }
+  .wordmark { font-size: 17px; gap: 7px; }
+  .flag-mark { width: 25px; height: 20px; }
+  .site-nav { gap: 14px; }
+  .nav-link { font-size: 13px; }
+  .home-intro { padding-block: 24px 20px; }
+  .game-canvas { height: 46vh; min-height: 300px; }
+  .home-explore { align-items: flex-start; flex-direction: column; padding-block: 20px 28px; gap: 12px; }
+  .inner-page { padding-block: 26px 36px; }
+  .map-details, .planned-grid, .render-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 360px) {
+  .site-nav { gap: 9px; }
+  .wordmark { font-size: 15px; }
+  .nav-link { font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition-duration: .01ms !important; }
+}
+
+.site-header { border-top: 4px solid transparent; border-image: linear-gradient(to right, #27805e 0 33.33%, #e9e2d3 33.33% 66.66%, #df5547 66.66% 100%) 1; }
+.home-intro h1 { color: #b94336; }
+.page-intro h1 { color: #275b45; }
+
+.game-canvas { cursor: grab; touch-action: none; }
+.game-canvas:active { cursor: grabbing; }
+.game-canvas:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+.game-hint { margin-top: 10px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+
+.game-canvas { height: clamp(420px, 65vh, 850px); }
+@media (max-width: 600px) {
+  .game-canvas { height: 52vh; min-height: 320px; }
+}
