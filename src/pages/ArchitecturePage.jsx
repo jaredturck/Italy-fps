@@ -5,7 +5,7 @@ export function ArchitecturePage() {
     <div className="content-width inner-page">
       <div className="page-intro">
         <h1>Architecture</h1>
-        <p>Blender renders of the Italian quarter and the models that make up the map.</p>
+        <p>Blender renders of the Italian quarter and its game assets.</p>
       </div>
       <section aria-labelledby="renders-title" className="render-section">
         <h2 id="renders-title">Blender renders</h2>
@@ -19,6 +19,18 @@ export function ArchitecturePage() {
               </figcaption>
             </figure>
           ))}
+        </div>
+      </section>
+      <section aria-labelledby="characters-title" className="render-section">
+        <h2 id="characters-title">Character models</h2>
+        <div className="render-grid">
+          <figure className="render-card character-lineup">
+            <img src="/architecture/character-lineup.webp" alt="Four rigged uniformed characters in olive, forest, sand and slate camouflage" loading="lazy" />
+            <figcaption>
+              <h3>Player and NPC lineup</h3>
+              <p>The player is followed by the Ridge, Dune and Slate NPC variants.</p>
+            </figcaption>
+          </figure>
         </div>
       </section>
     </div>

@@ -32,6 +32,13 @@ test('moves in all directions and normalizes diagonal speed', () => {
   close(rotated.state.z, 0)
 })
 
+test('walking reduces speed while preserving diagonal normalization', () => {
+  const player = createPlayerPhysics(createCollisionWorld({ ...layout, solids: [], circles: [] }))
+  run(player, 1, { forward: 1, side: 1, walk: true })
+  close(Math.hypot(player.state.x, player.state.z), PLAYER.walkSpeed)
+  assert.ok(PLAYER.walkSpeed < PLAYER.speed)
+})
+
 test('slides along a wall and stays inside the map', () => {
   const player = playerAt()
   run(player, 0.9, { side: 1, forward: 1 })

@@ -1,0 +1,145 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createPlayerController } from '../src/game/playerController.js'
+
+function emit(target, type, properties = {}) {
+  const event = new Event(type, { cancelable: true })
+  Object.assign(event, properties)
+  target.dispatchEvent(event)
+}
+
+function setup() {
+  const windowTarget = new EventTarget()
+  const documentTarget = new EventTarget()
+  const canvas = new EventTarget()
+  const camera = {
+    rotation: { set(x, y, z) { this.value = [x, y, z] } },
+    position: { set(x, y, z) { this.value = [x, y, z] } },
+  }
+  documentTarget.activeElement = null
+  documentTarget.pointerLockElement = null
+  documentTarget.exitPointerLock = () => { documentTarget.pointerLockElement = null }
+  canvas.focus = () => { documentTarget.activeElement = canvas }
+  canvas.blur = () => {
+    if (documentTarget.activeElement === canvas) documentTarget.activeElement = null
+    emit(canvas, 'blur')
+  }
+  canvas.requestPointerLock = () => Promise.reject(new Error('Pointer lock denied'))
+  globalThis.window = windowTarget
+  globalThis.document = documentTarget
+  let pauses = 0
+  const shots = []
+  const controller = createPlayerController(canvas, camera, () => {
+    pauses++
+    controller.setEnabled(false)
+  }, undefined, (shot) => shots.push(shot))
+  controller.setEnabled(true)
+  return {
+    windowTarget, documentTarget, canvas, camera, controller, shots,
+    get pauses() { return pauses },
+    cleanup() {
+      controller.dispose()
+      delete globalThis.window
+      delete globalThis.document
+    },
+  }
+}
+
+test('resume restores movement and mouse look when pointer lock is denied', async () => {
+  const game = setup()
+  try {
+    game.canvas.focus()
+    emit(game.windowTarget, 'keydown', { code: 'Escape' })
+    assert.equal(game.pauses, 1)
+    game.controller.setEnabled(true)
+    game.controller.capturePointer(true)
+    await Promise.resolve()
+    assert.equal(game.documentTarget.activeElement, game.canvas)
+    const before = { ...game.controller.state }
+    emit(game.windowTarget, 'keydown', { code: 'KeyW' })
+    game.controller.update(0.1)
+    assert.ok(Math.hypot(game.controller.state.x - before.x, game.controller.state.z - before.z) > 0)
+    const rotation = [...game.camera.rotation.value]
+    emit(game.canvas, 'pointermove', { pointerType: 'mouse', clientX: 10, clientY: 10 })
+    emit(game.canvas, 'pointermove', { pointerType: 'mouse', clientX: 30, clientY: 10 })
+    assert.notDeepEqual(game.camera.rotation.value, rotation)
+  } finally {
+    game.cleanup()
+  }
+})
+
+test('a delayed unlock after an explicit pause does not pause again after resume', () => {
+  const game = setup()
+  try {
+    game.canvas.focus()
+    game.documentTarget.pointerLockElement = game.canvas
+    emit(game.documentTarget, 'pointerlockchange')
+    emit(game.windowTarget, 'keydown', { code: 'Escape' })
+    assert.equal(game.pauses, 1)
+    game.controller.setEnabled(true)
+    emit(game.documentTarget, 'pointerlockchange')
+    assert.equal(game.pauses, 1)
+    game.documentTarget.pointerLockElement = game.canvas
+    emit(game.documentTarget, 'pointerlockchange')
+    game.documentTarget.pointerLockElement = null
+    emit(game.documentTarget, 'pointerlockchange')
+    assert.equal(game.pauses, 2)
+  } finally {
+    game.cleanup()
+  }
+})
+
+test('right mouse hold aims and release or pause clears it', () => {
+  const game = setup()
+  try {
+    emit(game.canvas, 'mousedown', { button: 2 })
+    assert.equal(game.controller.aiming, true)
+    emit(game.windowTarget, 'mouseup', { button: 2 })
+    assert.equal(game.controller.aiming, false)
+    emit(game.canvas, 'mousedown', { button: 2 })
+    emit(game.windowTarget, 'keydown', { code: 'Escape' })
+    assert.equal(game.controller.aiming, false)
+    emit(game.canvas, 'mousedown', { button: 2 })
+    assert.equal(game.controller.aiming, false)
+  } finally {
+    game.cleanup()
+  }
+})
+
+test('capture click does not fire and aiming can fire with both buttons held', () => {
+  const game = setup()
+  try {
+    emit(game.canvas, 'pointerdown', { button: 0, pointerType: 'mouse', pointerId: 1, clientX: 0, clientY: 0 })
+    emit(game.canvas, 'mousedown', { button: 0 })
+    assert.equal(game.shots.length, 0)
+    emit(game.canvas, 'mousedown', { button: 2 })
+    emit(game.canvas, 'mousedown', { button: 0 })
+    assert.deepEqual(game.shots, [{ weapon: 'rifle', aimed: true }])
+    emit(game.windowTarget, 'mouseup', { button: 2 })
+    emit(game.windowTarget, 'keydown', { code: 'KeyQ' })
+    emit(game.canvas, 'mousedown', { button: 2 })
+    emit(game.canvas, 'mousedown', { button: 0 })
+    assert.deepEqual(game.shots[1], { weapon: 'awp', aimed: true })
+  } finally {
+    game.cleanup()
+  }
+})
+
+test('holding either Shift slows movement and releasing it restores speed', () => {
+  const game = setup()
+  try {
+    game.canvas.focus()
+    emit(game.windowTarget, 'keydown', { code: 'KeyW' })
+    emit(game.windowTarget, 'keydown', { code: 'ShiftRight' })
+    const slow = game.controller.update(0.1)
+    emit(game.windowTarget, 'keyup', { code: 'ShiftRight' })
+    const fast = game.controller.update(0.1)
+    assert.ok(Math.abs(fast - slow * 2) < 0.001)
+    emit(game.windowTarget, 'keydown', { code: 'ShiftLeft' })
+    assert.ok(Math.abs(game.controller.update(0.1) - slow) < 0.001)
+    emit(game.windowTarget, 'blur')
+    assert.equal(game.controller.update(0.1), 0)
+  } finally {
+    game.cleanup()
+  }
+})

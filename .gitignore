@@ -18,6 +18,9 @@ __pycache__/
 *.blend
 *.blend[0-9]*
 *.glb
+!/public/models/vesper-72.glb
+!/public/models/alpine-90.glb
+!/public/models/characters/*.glb
 *.tif
 *.tiff
 

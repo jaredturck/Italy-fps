@@ -1,12 +1,15 @@
-import layout from '../data/map-layout.json'
-import { createCollisionWorld } from './collisionWorld'
-import { createPlayerPhysics, PLAYER } from './playerPhysics'
+import layout from '../data/map-layout.json' with { type: 'json' }
+import { createCollisionWorld } from './collisionWorld.js'
+import { createPlayerPhysics, PLAYER } from './playerPhysics.js'
+import { createWeaponState } from './weaponState.js'
 
 const STEP = 1 / 120
 const MOVEMENT_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'])
+const WALK_KEYS = new Set(['ShiftLeft', 'ShiftRight'])
 
-export function createPlayerController(canvas, camera) {
+export function createPlayerController(canvas, camera, onPause, onWeaponChange, onFire, onReload, canAim = () => true) {
   const physics = createPlayerPhysics(createCollisionWorld(layout))
+  const weapons = createWeaponState(onWeaponChange)
   const keys = new Set()
   let yaw = 0
   let pitch = -0.045
@@ -14,11 +17,19 @@ export function createPlayerController(canvas, camera) {
   let jumpQueued = false
   let enabled = false
   let wasLocked = false
-  let lockUnavailable = false
   let drag = null
+  let freeLook = false
+  let lastFreePointer = null
+  let recoilPitch = 0
+  let recoilYaw = 0
+  let ignoreNextShot = false
 
   camera.rotation.order = 'YXZ'
   camera.rotation.set(pitch, yaw, 0)
+
+  function syncRotation() {
+    camera.rotation.set(Math.max(-1.4, Math.min(1.4, pitch + recoilPitch)), yaw + recoilYaw, 0)
+  }
 
   function syncCamera() {
     const { x, y, z } = physics.state
@@ -31,69 +42,124 @@ export function createPlayerController(canvas, camera) {
     jumpQueued = false
     accumulator = 0
     drag = null
+    freeLook = false
+    lastFreePointer = null
+    ignoreNextShot = false
+    weapons.clearHeld()
   }
   function isActive() {
     return enabled && (document.pointerLockElement === canvas || document.activeElement === canvas)
   }
   function keydown(event) {
     if (!isActive()) return
-    if (MOVEMENT_KEYS.has(event.code) || event.code === 'Space') {
+    if (MOVEMENT_KEYS.has(event.code) || WALK_KEYS.has(event.code) || event.code === 'Space') {
       event.preventDefault()
       if (event.code === 'Space') {
         if (!event.repeat) jumpQueued = true
       } else {
         keys.add(event.code)
       }
-    } else if (event.code === 'Escape' && !document.pointerLockElement) {
-      clearInput()
-      canvas.blur()
+    } else if (event.code === 'KeyQ' && !event.repeat) {
+      event.preventDefault()
+      weapons.switchWeapon()
+    } else if (event.code === 'KeyR' && !event.repeat) {
+      event.preventDefault()
+      onReload?.()
+    } else if (event.code === 'Escape' && !event.repeat) {
+      onPause()
     }
   }
   function keyup(event) { keys.delete(event.code) }
 
   function rotate(dx, dy) {
-    yaw -= dx * 0.0025
-    pitch = Math.max(-1.4, Math.min(1.4, pitch - dy * 0.0025))
-    camera.rotation.set(pitch, yaw, 0)
+    const sensitivity = 0.0025 / weapons.zoom
+    yaw -= dx * sensitivity
+    pitch = Math.max(-1.4, Math.min(1.4, pitch - dy * sensitivity))
+    syncRotation()
+  }
+  function capturePointer(allowFreeLook = false) {
+    if (!enabled) return
+    freeLook = allowFreeLook
+    lastFreePointer = null
+    canvas.focus({ preventScroll: true })
+    if (document.pointerLockElement === canvas || !canvas.requestPointerLock) return
+    try {
+      const request = canvas.requestPointerLock()
+      request?.catch(() => { /* Drag-to-look remains available if capture is denied. */ })
+    } catch { /* Drag-to-look remains available if capture is denied. */ }
   }
   function pointerdown(event) {
     if (!enabled || event.button !== 0) return
+    // The click that first focuses the game only captures the mouse.
+    ignoreNextShot = !isActive()
     canvas.focus({ preventScroll: true })
     if (document.pointerLockElement === canvas) return
     // Drag-to-look remains available when pointer lock is unsupported or denied.
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY }
-    try { canvas.setPointerCapture(event.pointerId) } catch { /* Capture may be unavailable. */ }
-    if (!lockUnavailable && canvas.requestPointerLock && event.pointerType === 'mouse') {
-      try {
-        const request = canvas.requestPointerLock()
-        request?.catch(() => { lockUnavailable = true })
-      } catch {
-        lockUnavailable = true
-      }
+    if (event.pointerType === 'mouse') {
+      capturePointer()
+    } else {
+      try { canvas.setPointerCapture(event.pointerId) } catch { /* Capture may be unavailable. */ }
     }
   }
   function pointermove(event) {
-    if (!enabled || document.pointerLockElement === canvas || !drag || event.pointerId !== drag.id) return
-    rotate(event.clientX - drag.x, event.clientY - drag.y)
-    drag.x = event.clientX
-    drag.y = event.clientY
+    if (!enabled || document.pointerLockElement === canvas) return
+    if (drag && event.pointerId === drag.id) {
+      rotate(event.clientX - drag.x, event.clientY - drag.y)
+      drag.x = event.clientX
+      drag.y = event.clientY
+    } else if (freeLook && event.pointerType === 'mouse' && document.activeElement === canvas) {
+      // Resume remains usable if the browser temporarily denies pointer lock.
+      if (lastFreePointer) rotate(event.clientX - lastFreePointer.x, event.clientY - lastFreePointer.y)
+      lastFreePointer = { x: event.clientX, y: event.clientY }
+    }
   }
   function pointerup(event) {
     if (drag?.id === event.pointerId) drag = null
+    lastFreePointer = null
+  }
+  function pointerleave() { lastFreePointer = null }
+  function mousedown(event) {
+    if (!enabled) return
+    if (event.button === 0) {
+      if (ignoreNextShot) {
+        ignoreNextShot = false
+        return
+      }
+      if (isActive()) onFire?.({ weapon: weapons.weapon, aimed: weapons.aiming || weapons.scopeLevel > 0 })
+      return
+    }
+    if (event.button !== 2) return
+    event.preventDefault()
+    if (!canAim()) return
+    canvas.focus({ preventScroll: true })
+    weapons.secondaryDown()
+  }
+  function mouseup(event) {
+    if (event.button === 2) weapons.secondaryUp()
+  }
+  function contextmenu(event) {
+    if (enabled) event.preventDefault()
   }
   function mousemove(event) {
     if (enabled && document.pointerLockElement === canvas) rotate(event.movementX, event.movementY)
   }
   function lockchange() {
     const locked = document.pointerLockElement === canvas
-    if (locked) drag = null
-    if (wasLocked && !locked) {
+    if (locked) {
+      drag = null
+      freeLook = false
+      lastFreePointer = null
+    }
+    const released = wasLocked && !locked
+    wasLocked = locked
+    if (released) {
       clearInput()
       canvas.blur()
+      // Browsers often consume Escape before it reaches the page.
+      if (enabled) onPause()
     }
-    wasLocked = locked
   }
-  function lockerror() { lockUnavailable = true }
   function visibilitychange() { if (document.hidden) clearInput() }
 
   window.addEventListener('keydown', keydown)
@@ -101,23 +167,62 @@ export function createPlayerController(canvas, camera) {
   window.addEventListener('blur', clearInput)
   document.addEventListener('mousemove', mousemove)
   document.addEventListener('pointerlockchange', lockchange)
-  document.addEventListener('pointerlockerror', lockerror)
   document.addEventListener('visibilitychange', visibilitychange)
   canvas.addEventListener('blur', clearInput)
   canvas.addEventListener('pointerdown', pointerdown)
   canvas.addEventListener('pointermove', pointermove)
-  canvas.addEventListener('pointerup', pointerup)
-  canvas.addEventListener('pointercancel', pointerup)
+  canvas.addEventListener('pointerleave', pointerleave)
+  canvas.addEventListener('mousedown', mousedown)
+  canvas.addEventListener('contextmenu', contextmenu)
+  window.addEventListener('mouseup', mouseup)
+  window.addEventListener('pointerup', pointerup)
+  window.addEventListener('pointercancel', pointerup)
   canvas.addEventListener('lostpointercapture', pointerup)
 
   return {
     state: physics.state,
+    get aiming() { return weapons.aiming },
+    get weapon() { return weapons.weapon },
+    get scopeLevel() { return weapons.scopeLevel },
+    get zoom() { return weapons.zoom },
+    resetAim() { weapons.resetAim() },
+    respawn() {
+      clearInput()
+      Object.assign(physics.state, {
+        x: layout.spawn.x, y: layout.spawn.y ?? 0, z: layout.spawn.z,
+        velocityY: 0, grounded: true,
+      })
+      yaw = 0
+      pitch = -0.045
+      recoilPitch = recoilYaw = 0
+      weapons.resetAim()
+      syncCamera()
+      syncRotation()
+    },
+    addAimOffset(nextPitch, nextYaw) {
+      pitch = Math.max(-1.4, Math.min(1.4, pitch + nextPitch))
+      yaw += nextYaw
+      syncRotation()
+    },
+    setRecoilOffset(nextPitch, nextYaw) {
+      recoilPitch = nextPitch
+      recoilYaw = nextYaw
+      syncRotation()
+    },
     setEnabled(value) {
       enabled = value
-      if (!value) clearInput()
+      if (!value) {
+        clearInput()
+        // An explicit pause must not be treated as a new browser unlock.
+        wasLocked = false
+        if (document.pointerLockElement === canvas) document.exitPointerLock()
+      }
     },
+    capturePointer,
     update(delta) {
-      if (!enabled) return
+      if (!enabled) return 0
+      const startX = physics.state.x
+      const startZ = physics.state.z
       accumulator += Math.max(0, Math.min(delta, 0.1))
       while (accumulator >= STEP) {
         physics.step(STEP, {
@@ -125,11 +230,13 @@ export function createPlayerController(canvas, camera) {
           side: Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft')),
           yaw,
           jump: jumpQueued,
+          walk: keys.has('ShiftLeft') || keys.has('ShiftRight'),
         })
         jumpQueued = false
         accumulator -= STEP
       }
       syncCamera()
+      return Math.hypot(physics.state.x - startX, physics.state.z - startZ)
     },
     dispose() {
       enabled = false
@@ -139,13 +246,16 @@ export function createPlayerController(canvas, camera) {
       window.removeEventListener('blur', clearInput)
       document.removeEventListener('mousemove', mousemove)
       document.removeEventListener('pointerlockchange', lockchange)
-      document.removeEventListener('pointerlockerror', lockerror)
       document.removeEventListener('visibilitychange', visibilitychange)
       canvas.removeEventListener('blur', clearInput)
       canvas.removeEventListener('pointerdown', pointerdown)
       canvas.removeEventListener('pointermove', pointermove)
-      canvas.removeEventListener('pointerup', pointerup)
-      canvas.removeEventListener('pointercancel', pointerup)
+      canvas.removeEventListener('pointerleave', pointerleave)
+      canvas.removeEventListener('mousedown', mousedown)
+      canvas.removeEventListener('contextmenu', contextmenu)
+      window.removeEventListener('mouseup', mouseup)
+      window.removeEventListener('pointerup', pointerup)
+      window.removeEventListener('pointercancel', pointerup)
       canvas.removeEventListener('lostpointercapture', pointerup)
     },
   }

@@ -14,15 +14,52 @@ npm run dev
 Open the URL printed by Vite. Click the game canvas to capture the mouse.
 
 - **W / A / S / D** or **arrow keys** move the player.
+- **Hold Shift** to walk at half speed.
 - **Mouse** turns the camera.
+- **Left click** fires one shot after the game has focus. The first click captures the mouse.
+- **Q** switches between the AK-47 and AWP.
+- **R** reloads. An empty magazine reloads automatically when a fuller one is available.
+- **Right mouse** aims with the AK-47 while held. With the AWP, each click cycles through unscoped, 2.5× and 10× views.
 - **Space** jumps when grounded.
-- **Esc** releases the mouse. If pointer capture is unavailable, drag to look.
+- **Esc** pauses the game and releases the mouse. Use **Resume game** to return to play. If pointer capture is unavailable, drag to look.
 
 The player collides with buildings, walls, the fountain, planters, trees and benches. The physics simulation handles gravity, landing, wall sliding and map boundaries. The Map and Architecture pages show the plan and Blender renders.
 
-Run the physics tests with `npm test`.
+Run the tests with `npm test`.
+
+Each click produces one shot, a brief flash and a damped view kick. A small randomized camera offset remains after the kick settles. Shots leave persistent marks on near-vertical surfaces along the center of the view. The game uses immediate ray checks for marks and NPC hits. It does not simulate projectile travel.
+
+Each weapon starts with three 30-round magazines, including the loaded one. The HUD shows loaded rounds and the number of nonempty magazines. Reloading retains partly used magazines and selects the fullest available one. Switching weapons cancels an in-progress reload without changing its ammunition.
 
 For a production build and local preview, run `npm run build` and `npm run preview`. Configure production hosting to serve `index.html` for `/map` and `/architecture`.
+
+## NPC navigation and health
+
+Ridge, Dune and Slate spawn at random walkable positions and repeatedly choose new patrol destinations. A* routes use the baked triangular surface in `src/data/navmesh.json`. Its off-surface jump links have clearance checks against the map collision layout. Rebuild it after changing the layout with
+
+```sh
+npm run build:navmesh
+```
+
+NPCs take location-based game damage and respawn after eight seconds. The player HUD displays health out of 100. NPCs currently patrol and take hits. Automated pursuit and return fire are not implemented.
+
+## Character models
+
+The Player, Ridge, Dune and Slate are original rigged humanoid models. The player is integrated into the first-person view, with animated arms and a walking leg cycle visible when looking down. Ridge, Dune and Slate appear as roaming NPCs in the map.
+
+- Editable studio scene — `assets/blender/characters.blend`
+- Runtime models — `public/models/characters/`
+- Studio lineup — `public/architecture/character-lineup.webp`, also shown on the Architecture page
+- Procedural source — `tools/build_characters.py`
+
+Each GLB includes a named humanoid skeleton, skinned exterior parts and an embedded camouflage texture. The rigs share joint names for future NPC animation. To rebuild the models and render the lineup, run
+
+```sh
+CHARACTER_PREVIEW=1 blender -b -t 6 --python-exit-code 1 --python tools/build_characters.py
+python3 tools/prepare_web_assets.py
+```
+
+The second command requires Pillow. Without `CHARACTER_PREVIEW=1`, Blender exports the models and saves the scene without rendering.
 
 ## Blender environment
 
@@ -54,3 +91,39 @@ To update the published WebP previews after rendering, install Pillow in your Py
 Place project-owned WebP renders in `public/architecture/` and add an entry to `src/data/architecture.js` with a title, image path, alt text and description.
 
 Only project-owned artwork is published. The local `images/` directory is blocked from Vite's file server and is excluded from production output.
+
+## Vesper 72 game prop
+
+The Vesper 72 is an original, stylized AK-inspired exterior prop. It is a static visual asset with no functional internals or animation rig.
+
+- Editable Blender scene — `assets/blender/vesper-72.blend`
+- Static game export — `public/models/vesper-72.glb`
+- Studio preview — `public/architecture/vesper-72-studio.webp`
+- Procedural source — `tools/build_fps_prop.py`
+
+The Blender scene keeps the exterior pieces and studio setup editable. The GLB contains separate exterior and magazine visuals with no studio objects. The game displays the prop on the right side of the first-person view with subtle movement-driven bobbing. Holding the right mouse button smoothly centers the open rear notch and front marker. The prop is rendered separately from the world to avoid clipping against nearby surfaces.
+
+Rebuild the scene and export from the project root with
+
+```sh
+PROP_RENDER=1 blender -b -t 6 --python-exit-code 1 --python tools/build_fps_prop.py
+python3 tools/prepare_web_assets.py
+```
+
+The second command requires Pillow and converts the studio PNG to WebP. Blender files and most GLB exports follow the repository's existing ignore rules. The runtime Vesper 72 GLB is included in version control.
+
+## Alpine 90 scoped game prop
+
+The AWP-inspired Alpine 90 is an original, static exterior model with a separate first-person scope overlay. The overlay displays magnification and vertical field of view. The 2.5× and 10× levels are tuned for the courtyard and surrounding streets. Switching weapons resets the scope to its unscoped state.
+
+- Editable Blender scene — `assets/blender/alpine-90.blend`
+- Runtime model — `public/models/alpine-90.glb`
+- Studio preview — `public/architecture/alpine-90-studio.webp`
+- Procedural source — `tools/build_scoped_prop.py`
+
+Rebuild the model and preview with
+
+```sh
+PROP_RENDER=1 blender -b -t 6 --python-exit-code 1 --python tools/build_scoped_prop.py
+python3 tools/prepare_web_assets.py
+```

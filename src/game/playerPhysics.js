@@ -4,6 +4,7 @@ export const PLAYER = Object.freeze({
   height: 1.75,
   eyeHeight: 1.62,
   speed: 4.2,
+  walkSpeed: 2.1,
   gravity: 18,
   jumpSpeed: 6.2,
 })
@@ -17,11 +18,11 @@ export function createPlayerPhysics(world, settings = PLAYER) {
     grounded: true,
   }
 
-  function step(dt, { forward = 0, side = 0, yaw = 0, jump = false } = {}) {
+  function step(dt, { forward = 0, side = 0, yaw = 0, jump = false, walk = false } = {}) {
     // Normalize diagonal input so it does not increase walking speed.
     const length = Math.hypot(forward, side)
     if (length > 0) {
-      const distance = settings.speed * dt / Math.max(1, length)
+      const distance = (walk ? settings.walkSpeed : settings.speed) * dt / Math.max(1, length)
       const dx = (side * Math.cos(yaw) - forward * Math.sin(yaw)) * distance
       const dz = (-side * Math.sin(yaw) - forward * Math.cos(yaw)) * distance
       // Resolve axes independently to slide along walls and other objects.
