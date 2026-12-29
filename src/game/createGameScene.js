@@ -5,17 +5,22 @@ import { createViewModel } from './createViewModel'
 import { disposeModel } from './modelResources'
 import { BASE_FOV, scopeFov } from './weaponState'
 import { createRecoilMotion } from './recoilMotion'
+import { createSprayMotion, spreadToNdc } from './sprayMotion'
 import { createAmmoState } from './ammoState'
 import { createImpactDecals } from './impactDecals'
 import { createNavigation } from './navigation'
 import { createNpcManager } from './npcManager'
 import { createHealth } from './health'
+import { createMediterraneanSky } from './mediterraneanSky'
 import navmesh from '../data/navmesh.json'
 import layout from '../data/map-layout.json'
+import { createSmokeSimulation } from './smokeSimulation'
+import { createSmokeRenderer } from './smokeRenderer'
 
-export function createGameScene(canvas, { onPauseChange, onWeaponChange, onScopedShot, onAmmoChange, onHealthChange, onHit } = {}) {
+export function createGameScene(canvas, { onPauseChange, onWeaponChange, onScopedShot, onAmmoChange, onHealthChange, onHit, onDamage } = {}) {
   const scene = new THREE.Scene()
-  scene.background = new THREE.Color('#dcebe9')
+  scene.background = new THREE.Color('#f3d9b3')
+  const sky = createMediterraneanSky(scene)
   const camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.08, 350)
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
@@ -41,28 +46,52 @@ export function createGameScene(canvas, { onPauseChange, onWeaponChange, onScope
   let mapLoaded = false
   let selectedWeapon = 'rifle'
   const recoil = createRecoilMotion()
+  const spray = createSprayMotion()
   const ammo = createAmmoState()
   const health = createHealth()
   const navigation = createNavigation(navmesh, layout)
+  const smoke = createSmokeSimulation(layout)
+  const smokeVisuals = createSmokeRenderer(scene, smoke, `${import.meta.env.BASE_URL}models/smoke-prop.glb`)
   let npcs
   const impacts = createImpactDecals(scene)
-  const player = createPlayerController(canvas, camera, pause, weaponChanged, fire, beginReload, () => !ammo.reloading)
+  const player = createPlayerController(canvas, camera, pause, weaponChanged, fire, beginReload, () => !ammo.reloading, throwSmoke)
   const viewModel = createViewModel({
     body: `${import.meta.env.BASE_URL}models/characters/player.glb`,
     rifle: `${import.meta.env.BASE_URL}models/vesper-72.glb`,
     awp: `${import.meta.env.BASE_URL}models/alpine-90.glb`,
+    smoke: `${import.meta.env.BASE_URL}models/smoke-prop.glb`,
   }, BASE_FOV)
   let disposed = false
   let model
-  function notifyAmmo() { onAmmoChange?.(ammo.snapshot(selectedWeapon)) }
+  function notifyAmmo() { onAmmoChange?.({ ...ammo.snapshot(selectedWeapon), reserve: ammo.reserveRounds(selectedWeapon) }) }
   function weaponChanged(state) {
+    if (state.weapon === 'smoke') {
+      ammo.cancelReload()
+      spray.reset()
+      recoil.reset()
+      player.setSprayOffset(0, 0)
+      player.setRecoilOffset(0, 0)
+      notifyAmmo()
+      onWeaponChange?.(state)
+      return
+    }
     if (state.weapon !== selectedWeapon) {
       ammo.cancelReload()
+      spray.reset()
+      player.setSprayOffset(0, 0)
+      recoil.reset()
+      player.setRecoilOffset(0, 0)
       selectedWeapon = state.weapon
       notifyAmmo()
       if (ammo.snapshot(selectedWeapon).rounds === 0) beginReload()
     }
     onWeaponChange?.(state)
+  }
+  function throwSmoke(long) {
+    if (paused || !health.alive || !mapLoaded) return
+    const direction = camera.getWorldDirection(new THREE.Vector3())
+    smoke.throw(camera.position, direction, long)
+    viewModel.throwSmoke()
   }
   function beginReload() {
     if (!ammo.startReload(selectedWeapon)) return
@@ -70,18 +99,36 @@ export function createGameScene(canvas, { onPauseChange, onWeaponChange, onScope
     notifyAmmo()
   }
   function fire({ weapon, aimed }) {
-    if (!ammo.fire(weapon)) return
-    const surface = impacts.trace(camera)
-    const hit = npcs?.hitTest(camera, surface?.distance ?? camera.far)
+    if (!ammo.fire(weapon)) return false
+    let ndc
+    if (weapon === 'rifle') {
+      const shot = spray.fire()
+      player.setSprayOffset(shot.pitch, shot.yaw)
+      ndc = spreadToNdc(shot.spreadX, shot.spreadY, camera.fov, camera.aspect)
+    }
+    const surface = impacts.trace(camera, ndc)
+    const hit = npcs?.hitTest(camera, surface?.distance ?? camera.far, ndc)
     if (hit) {
-      if (npcs.applyHit(hit)) onHit?.({ eliminated: !hit.npc.health.alive })
+      if (npcs.applyHit(hit, weapon)) onHit?.({ eliminated: !hit.npc.health.alive })
     } else impacts.mark(camera, surface)
     const settle = recoil.fire(weapon, aimed)
-    player.addAimOffset(settle.pitch, settle.yaw)
+    if (weapon !== 'rifle') player.addAimOffset(settle.pitch, settle.yaw)
     if (weapon === 'awp' && aimed) onScopedShot?.()
     else viewModel.fire(weapon)
     notifyAmmo()
     if (ammo.snapshot(weapon).rounds === 0) beginReload()
+    return true
+  }
+
+  function applyPlayerDamage(amount) {
+    if (paused || !health.applyDamage(amount)) return
+    onHealthChange?.(health.value)
+    onDamage?.()
+    if (!health.alive) {
+      player.setEnabled(false)
+      recoil.reset()
+      viewModel.clearFlashes()
+    }
   }
 
   function pause() {
@@ -89,6 +136,8 @@ export function createGameScene(canvas, { onPauseChange, onWeaponChange, onScope
     paused = true
     player.setEnabled(false)
     recoil.reset()
+    spray.reset()
+    player.setSprayOffset(0, 0)
     player.setRecoilOffset(0, 0)
     viewModel.clearFlashes()
     onPauseChange?.(true)
@@ -117,7 +166,11 @@ export function createGameScene(canvas, { onPauseChange, onWeaponChange, onScope
     })
     scene.add(model)
     impacts.setMap(model)
-    npcs = createNpcManager(scene, navigation, `${import.meta.env.BASE_URL}models/characters/`)
+    npcs = createNpcManager(scene, navigation, `${import.meta.env.BASE_URL}models/characters/`, {
+      propUrl: `${import.meta.env.BASE_URL}models/vesper-72.glb`,
+      onPlayerDamage: applyPlayerDamage,
+      isObscured: smoke.obscures,
+    })
     renderer.shadowMap.needsUpdate = true
     mapLoaded = true
     player.setEnabled(!paused)
@@ -137,12 +190,17 @@ export function createGameScene(canvas, { onPauseChange, onWeaponChange, onScope
   resize()
   let last = 0
   let zoom = 1
+  let gameTime = 0
   renderer.setAnimationLoop((time) => {
     const delta = last ? (time - last) / 1000 : 0
     last = time
     const distance = player.update(delta)
     const dt = Math.max(0, Math.min(delta, 0.1))
-    if (!paused && health.alive) npcs?.update(dt, player.state)
+    if (!paused && health.alive) {
+      gameTime += dt
+      smoke.update(dt)
+    }
+    if (!paused && health.alive) npcs?.update(dt, { ...player.state, speed: dt > 0 ? distance / dt : 0 })
     if (!paused && ammo.update(dt)) notifyAmmo()
     zoom += (player.zoom - zoom) * (1 - Math.exp(-18 * dt))
     if (Math.abs(player.zoom - zoom) < 0.0001) zoom = player.zoom
@@ -152,31 +210,31 @@ export function createGameScene(canvas, { onPauseChange, onWeaponChange, onScope
       camera.updateProjectionMatrix()
     }
     const kick = recoil.update(dt)
-    player.setRecoilOffset(kick.pitch, kick.yaw)
-    viewModel.update(distance, player.state.grounded, delta, player, kick, ammo.progress, camera.rotation.x)
-    renderer.render(scene, camera)
+    const sprayOffset = spray.update(dt)
+    player.setSprayOffset(sprayOffset.pitch, sprayOffset.yaw)
+    player.setRecoilOffset(selectedWeapon === 'rifle' ? 0 : kick.pitch, selectedWeapon === 'rifle' ? 0 : kick.yaw)
+    viewModel.update(distance, player.state.grounded, delta, player, kick, ammo.progress, camera.rotation.x, player.state.velocityY)
+    sky.update(camera.position)
+    smokeVisuals.render(renderer, scene, camera, gameTime)
     renderer.autoClear = false
     renderer.clearDepth()
     renderer.render(viewModel.bodyScene, viewModel.camera)
-    renderer.clearDepth()
     renderer.render(viewModel.scene, viewModel.camera)
     renderer.autoClear = true
   })
 
   return {
     scene, camera, renderer, ready, resume,
-    applyPlayerDamage(zone) {
-      if (paused || !health.apply(zone)) return
-      onHealthChange?.(health.value)
-      if (!health.alive) {
-        player.setEnabled(false)
-        recoil.reset()
-        viewModel.clearFlashes()
-      }
-    },
+    setSensitivity: player.setSensitivity,
+    applyPlayerDamage,
     respawnPlayer() {
       if (health.alive || disposed) return
       health.reset()
+      ammo.reset()
+      spray.reset()
+      recoil.reset()
+      smoke.clear()
+      notifyAmmo()
       player.respawn()
       player.setEnabled(mapLoaded)
       onHealthChange?.(health.value)
@@ -188,6 +246,8 @@ export function createGameScene(canvas, { onPauseChange, onWeaponChange, onScope
       player.dispose()
       viewModel.dispose()
       impacts.dispose()
+      smokeVisuals.dispose()
+      sky.dispose()
       npcs?.dispose()
       renderer.setAnimationLoop(null)
       if (model) disposeModel(model)

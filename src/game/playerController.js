@@ -2,15 +2,18 @@ import layout from '../data/map-layout.json' with { type: 'json' }
 import { createCollisionWorld } from './collisionWorld.js'
 import { createPlayerPhysics, PLAYER } from './playerPhysics.js'
 import { createWeaponState } from './weaponState.js'
+import { DEFAULT_SENSITIVITY, normalizeSensitivity } from './settings.js'
+import { createFireControl } from './fireControl.js'
 
 const STEP = 1 / 120
 const MOVEMENT_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'])
 const WALK_KEYS = new Set(['ShiftLeft', 'ShiftRight'])
 
-export function createPlayerController(canvas, camera, onPause, onWeaponChange, onFire, onReload, canAim = () => true) {
+export function createPlayerController(canvas, camera, onPause, onWeaponChange, onFire, onReload, canAim = () => true, onThrowSmoke) {
   const physics = createPlayerPhysics(createCollisionWorld(layout))
   const weapons = createWeaponState(onWeaponChange)
   const keys = new Set()
+  let sensitivity = DEFAULT_SENSITIVITY
   let yaw = 0
   let pitch = -0.045
   let accumulator = 0
@@ -22,13 +25,18 @@ export function createPlayerController(canvas, camera, onPause, onWeaponChange, 
   let lastFreePointer = null
   let recoilPitch = 0
   let recoilYaw = 0
+  let sprayPitch = 0
+  let sprayYaw = 0
   let ignoreNextShot = false
+  let smokeEquipped = false
+  const fireControl = createFireControl((shot) => onFire?.(shot))
+  const currentShot = () => ({ weapon: weapons.weapon, aimed: weapons.aiming || weapons.scopeLevel > 0 })
 
   camera.rotation.order = 'YXZ'
   camera.rotation.set(pitch, yaw, 0)
 
   function syncRotation() {
-    camera.rotation.set(Math.max(-1.4, Math.min(1.4, pitch + recoilPitch)), yaw + recoilYaw, 0)
+    camera.rotation.set(Math.max(-1.4, Math.min(1.4, pitch + recoilPitch + sprayPitch)), yaw + recoilYaw + sprayYaw, 0)
   }
 
   function syncCamera() {
@@ -45,6 +53,7 @@ export function createPlayerController(canvas, camera, onPause, onWeaponChange, 
     freeLook = false
     lastFreePointer = null
     ignoreNextShot = false
+    fireControl.release()
     weapons.clearHeld()
   }
   function isActive() {
@@ -61,8 +70,16 @@ export function createPlayerController(canvas, camera, onPause, onWeaponChange, 
       }
     } else if (event.code === 'KeyQ' && !event.repeat) {
       event.preventDefault()
+      fireControl.release()
+      smokeEquipped = false
       weapons.switchWeapon()
-    } else if (event.code === 'KeyR' && !event.repeat) {
+    } else if (event.code === 'KeyG' && !event.repeat) {
+      event.preventDefault()
+      fireControl.release()
+      weapons.resetAim()
+      smokeEquipped = !smokeEquipped
+      onWeaponChange?.({ weapon: smokeEquipped ? 'smoke' : weapons.weapon, scopeLevel: 0 })
+    } else if (event.code === 'KeyR' && !event.repeat && !smokeEquipped) {
       event.preventDefault()
       onReload?.()
     } else if (event.code === 'Escape' && !event.repeat) {
@@ -72,9 +89,9 @@ export function createPlayerController(canvas, camera, onPause, onWeaponChange, 
   function keyup(event) { keys.delete(event.code) }
 
   function rotate(dx, dy) {
-    const sensitivity = 0.0025 / weapons.zoom
-    yaw -= dx * sensitivity
-    pitch = Math.max(-1.4, Math.min(1.4, pitch - dy * sensitivity))
+    const scale = 0.0025 * sensitivity / weapons.zoom
+    yaw -= dx * scale
+    pitch = Math.max(-1.4, Math.min(1.4, pitch - dy * scale))
     syncRotation()
   }
   function capturePointer(allowFreeLook = false) {
@@ -118,6 +135,10 @@ export function createPlayerController(canvas, camera, onPause, onWeaponChange, 
     if (drag?.id === event.pointerId) drag = null
     lastFreePointer = null
   }
+  function pointercancel(event) {
+    pointerup(event)
+    fireControl.release()
+  }
   function pointerleave() { lastFreePointer = null }
   function mousedown(event) {
     if (!enabled) return
@@ -126,16 +147,24 @@ export function createPlayerController(canvas, camera, onPause, onWeaponChange, 
         ignoreNextShot = false
         return
       }
-      if (isActive()) onFire?.({ weapon: weapons.weapon, aimed: weapons.aiming || weapons.scopeLevel > 0 })
+      if (isActive()) {
+        if (smokeEquipped) onThrowSmoke?.(false)
+        else fireControl.press(currentShot)
+      }
       return
     }
     if (event.button !== 2) return
     event.preventDefault()
+    if (smokeEquipped) {
+      if (isActive()) onThrowSmoke?.(true)
+      return
+    }
     if (!canAim()) return
     canvas.focus({ preventScroll: true })
     weapons.secondaryDown()
   }
   function mouseup(event) {
+    if (event.button === 0) fireControl.release()
     if (event.button === 2) weapons.secondaryUp()
   }
   function contextmenu(event) {
@@ -176,13 +205,13 @@ export function createPlayerController(canvas, camera, onPause, onWeaponChange, 
   canvas.addEventListener('contextmenu', contextmenu)
   window.addEventListener('mouseup', mouseup)
   window.addEventListener('pointerup', pointerup)
-  window.addEventListener('pointercancel', pointerup)
-  canvas.addEventListener('lostpointercapture', pointerup)
+  window.addEventListener('pointercancel', pointercancel)
+  canvas.addEventListener('lostpointercapture', pointercancel)
 
   return {
     state: physics.state,
     get aiming() { return weapons.aiming },
-    get weapon() { return weapons.weapon },
+    get weapon() { return smokeEquipped ? 'smoke' : weapons.weapon },
     get scopeLevel() { return weapons.scopeLevel },
     get zoom() { return weapons.zoom },
     resetAim() { weapons.resetAim() },
@@ -194,14 +223,23 @@ export function createPlayerController(canvas, camera, onPause, onWeaponChange, 
       })
       yaw = 0
       pitch = -0.045
-      recoilPitch = recoilYaw = 0
+      recoilPitch = recoilYaw = sprayPitch = sprayYaw = 0
       weapons.resetAim()
+      if (smokeEquipped) {
+        smokeEquipped = false
+        onWeaponChange?.({ weapon: weapons.weapon, scopeLevel: 0 })
+      }
       syncCamera()
       syncRotation()
     },
     addAimOffset(nextPitch, nextYaw) {
       pitch = Math.max(-1.4, Math.min(1.4, pitch + nextPitch))
       yaw += nextYaw
+      syncRotation()
+    },
+    setSprayOffset(nextPitch, nextYaw) {
+      sprayPitch = nextPitch
+      sprayYaw = nextYaw
       syncRotation()
     },
     setRecoilOffset(nextPitch, nextYaw) {
@@ -219,8 +257,10 @@ export function createPlayerController(canvas, camera, onPause, onWeaponChange, 
       }
     },
     capturePointer,
+    setSensitivity(value) { sensitivity = normalizeSensitivity(value) },
     update(delta) {
       if (!enabled) return 0
+      fireControl.update(delta)
       const startX = physics.state.x
       const startZ = physics.state.z
       accumulator += Math.max(0, Math.min(delta, 0.1))
@@ -255,8 +295,8 @@ export function createPlayerController(canvas, camera, onPause, onWeaponChange, 
       canvas.removeEventListener('contextmenu', contextmenu)
       window.removeEventListener('mouseup', mouseup)
       window.removeEventListener('pointerup', pointerup)
-      window.removeEventListener('pointercancel', pointerup)
-      canvas.removeEventListener('lostpointercapture', pointerup)
+      window.removeEventListener('pointercancel', pointercancel)
+      canvas.removeEventListener('lostpointercapture', pointercancel)
     },
   }
 }

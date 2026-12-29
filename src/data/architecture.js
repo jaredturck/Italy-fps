@@ -1,5 +1,11 @@
 export const architectureRenders = [
   {
+    title: 'Smoke prop',
+    image: '/architecture/smoke-prop-studio.webp',
+    alt: 'Stylized sage and amber smoke-themed game prop',
+    description: 'A decorative exterior model rendered in Blender.',
+  },
+  {
     title: 'Italian quarter',
     image: '/architecture/quarter-aerial.webp',
     alt: 'Aerial Blender render of the complete Italian quarter',

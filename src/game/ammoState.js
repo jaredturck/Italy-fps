@@ -1,6 +1,6 @@
 export const AMMO_CONFIG = Object.freeze({
   rifle: Object.freeze({ capacity: 30, magazines: 3, reloadSeconds: 1.9 }),
-  awp: Object.freeze({ capacity: 30, magazines: 3, reloadSeconds: 2.5 }),
+  awp: Object.freeze({ capacity: 5, magazines: 4, reloadSeconds: 2.5 }),
 })
 
 // Each weapon owns its magazines. Partly used magazines are retained on reload.
@@ -39,6 +39,16 @@ export function createAmmoState() {
   }
   return {
     snapshot, fire, startReload,
+    reserveRounds(weapon) {
+      const entry = inventory[weapon]
+      return entry.rounds.reduce((sum, rounds, i) => sum + (i === entry.loaded ? 0 : rounds), 0)
+    },
+    reset() {
+      reload = null
+      for (const [weapon, config] of Object.entries(AMMO_CONFIG)) {
+        inventory[weapon] = { loaded: 0, rounds: Array(config.magazines).fill(config.capacity) }
+      }
+    },
     get reloading() { return Boolean(reload) },
     get progress() { return reload ? Math.min(1, reload.elapsed / reload.duration) : null },
     cancelReload() {

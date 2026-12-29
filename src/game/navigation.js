@@ -124,6 +124,19 @@ export function createNavigation(mesh, layout) {
   }
   return {
     vertices, mainIsland, nearest, route, walkClear, jumpHeight: mesh.jumpHeight,
+    // Visibility through the collision layout, at character eye height.
+    visibleBetween(a, b) {
+      const length = Math.hypot(b.x - a.x, b.z - a.z)
+      const steps = Math.max(1, Math.ceil(length / 0.25))
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps
+        const x = a.x + (b.x - a.x) * t
+        const z = a.z + (b.z - a.z) * t
+        const y = a.y + (b.y - a.y) * t
+        if (!world.canOccupy(x, y, z, 0.04, 0.04)) return false
+      }
+      return true
+    },
     randomNode(random = Math.random, from = -1, minDistance = 0) {
       const id = from >= 0 ? component[from] : mainIsland
       const candidates = (islands[id] ?? []).filter((i) => from < 0 || distance(vertices[i], vertices[from]) >= minDistance)

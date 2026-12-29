@@ -16,20 +16,23 @@ Open the URL printed by Vite. Click the game canvas to capture the mouse.
 - **W / A / S / D** or **arrow keys** move the player.
 - **Hold Shift** to walk at half speed.
 - **Mouse** turns the camera.
-- **Left click** fires one shot after the game has focus. The first click captures the mouse.
+- **Left click** fires one shot after the game has focus. Hold it for continuous rifle fire. The first click captures the mouse.
 - **Q** switches between the AK-47 and AWP.
+- **G** equips or stows smoke. While equipped, **left click** makes a short throw and **right click** makes a long throw. Aim with the mouse to change the arc. Each click throws one prop.
 - **R** reloads. An empty magazine reloads automatically when a fuller one is available.
 - **Right mouse** aims with the AK-47 while held. With the AWP, each click cycles through unscoped, 2.5× and 10× views.
 - **Space** jumps when grounded.
-- **Esc** pauses the game and releases the mouse. Use **Resume game** to return to play. If pointer capture is unavailable, drag to look.
+- **Esc** pauses the game and opens settings. Adjust mouse sensitivity or reset it to the default, then use **Resume game** to return to play. The setting is saved in local storage. If pointer capture is unavailable, drag to look.
 
 The player collides with buildings, walls, the fountain, planters, trees and benches. The physics simulation handles gravity, landing, wall sliding and map boundaries. The Map and Architecture pages show the plan and Blender renders.
 
+Smoke props bounce and roll on the map before releasing a growing cloud. The cloud obscures the view and NPC sight lines while remaining walkable. It fades after 16 seconds. Smoke is currently available for repeated practice throws. Throw speeds, timing and cloud size are configured in `src/game/smokeSimulation.js`.
+
 Run the tests with `npm test`.
 
-Each click produces one shot, a brief flash and a damped view kick. A small randomized camera offset remains after the kick settles. Shots leave persistent marks on near-vertical surfaces along the center of the view. The game uses immediate ray checks for marks and NPC hits. It does not simulate projectile travel.
+Rifle shots follow a stylized 30-shot camera pattern with small randomized spread. Mouse movement can offset the pattern, and the view recovers after a short pause. Pattern and cadence settings live in `src/game/sprayMotion.js` and `src/game/fireControl.js`. The sniper remains single-shot. Each shot produces a brief flash and a damped view kick. Shots leave persistent marks on near-vertical surfaces along the center of the view. The game uses immediate ray checks for marks and NPC hits. It does not simulate projectile travel.
 
-Each weapon starts with three 30-round magazines, including the loaded one. The HUD shows loaded rounds and the number of nonempty magazines. Reloading retains partly used magazines and selects the fullest available one. Switching weapons cancels an in-progress reload without changing its ammunition.
+The rifle starts with 30 loaded rounds and 60 in reserve. The sniper starts with 5 loaded rounds and 15 in reserve. The HUD shows loaded and reserve rounds. Reloading retains partly used magazines and selects the fullest available one. Switching weapons cancels an in-progress reload without changing its ammunition.
 
 For a production build and local preview, run `npm run build` and `npm run preview`. Configure production hosting to serve `index.html` for `/map` and `/architecture`.
 
@@ -41,11 +44,13 @@ Ridge, Dune and Slate spawn at random walkable positions and repeatedly choose n
 npm run build:navmesh
 ```
 
-NPCs take location-based game damage and respawn after eight seconds. The player HUD displays health out of 100. NPCs currently patrol and take hits. Automated pursuit and return fire are not implemented.
+NPCs take location-based game damage and respawn after eight seconds. The player HUD displays health out of 100. NPCs patrol, react to a visible player, engage with variable game accuracy, and search briefly after losing sight of the player. Stationary players become easier to hit over time. Encounter tuning lives in `src/game/npcBehavior.js`.
+
+The AWP deals 100 game damage to the head or body and 80 to the legs or feet. The AK-47 deals 100 to the head, 34 to the body and 20 to the legs or feet.
 
 ## Character models
 
-The Player, Ridge, Dune and Slate are original rigged humanoid models. The player is integrated into the first-person view, with animated arms and a walking leg cycle visible when looking down. Ridge, Dune and Slate appear as roaming NPCs in the map.
+The Player, Ridge, Dune and Slate are original rigged humanoid models. The player is integrated into the first-person view, with animated arms, a walking leg cycle visible when looking down, and spring-based jump and landing motion. Ridge, Dune and Slate appear as roaming NPCs in the map.
 
 - Editable studio scene — `assets/blender/characters.blend`
 - Runtime models — `public/models/characters/`
@@ -127,3 +132,7 @@ Rebuild the model and preview with
 PROP_RENDER=1 blender -b -t 6 --python-exit-code 1 --python tools/build_scoped_prop.py
 python3 tools/prepare_web_assets.py
 ```
+
+## Sky and atmosphere
+
+The scene uses a procedural Mediterranean sky with cloud layers, a sun glow and two rings of distant hills. Its source is `src/game/mediterraneanSky.js`. No external panorama is required.

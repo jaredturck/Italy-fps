@@ -13,7 +13,7 @@ function pointJoint(joint, from, to) {
   joint.updateWorldMatrix(false, true)
 }
 
-export function poseArm(upper, forearm, hand, target, pole, handDirection) {
+export function poseArm(upper, forearm, hand, target, pole, handDirection, widthAxis) {
   upper.scale.setScalar(1)
   hand.scale.setScalar(1)
   const start = upper.getWorldPosition(new THREE.Vector3())
@@ -42,9 +42,19 @@ export function poseArm(upper, forearm, hand, target, pole, handDirection) {
   const nextWrist = hand.getWorldPosition(new THREE.Vector3())
   const desiredWrist = start.clone().addScaledVector(direction, distance)
   pointJoint(forearm, nextWrist.sub(nextElbow), desiredWrist.sub(nextElbow))
-  const handRotation = hand.getWorldQuaternion(new THREE.Quaternion())
-  const handAxis = new THREE.Vector3(0, 1, 0).applyQuaternion(handRotation)
-  pointJoint(hand, handAxis, handDirection.clone())
+  if (widthAxis) {
+    const y = handDirection.clone().normalize()
+    const x = widthAxis.clone().addScaledVector(y, -widthAxis.dot(y)).normalize()
+    const z = new THREE.Vector3().crossVectors(x, y).normalize()
+    const rotation = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z))
+    const parent = hand.parent.getWorldQuaternion(new THREE.Quaternion())
+    hand.quaternion.copy(parent.invert().multiply(rotation))
+    hand.updateWorldMatrix(false, true)
+  } else {
+    const handRotation = hand.getWorldQuaternion(new THREE.Quaternion())
+    const handAxis = new THREE.Vector3(0, 1, 0).applyQuaternion(handRotation)
+    pointJoint(hand, handAxis, handDirection.clone())
+  }
 }
 
 export function createPlayerBody(scene, url) {
@@ -118,7 +128,7 @@ export function createPlayerBody(scene, url) {
   })
 
   return {
-    update({ pitch, aim, weapon, scoped, reloadTravel, recoil, distance, grounded, delta }) {
+    update({ pitch, aim, weapon, scoped, reloadTravel, recoil, distance, grounded, delta, contacts }) {
       const dt = Math.max(0, Math.min(delta, 0.1))
       const moving = grounded && distance > 0.00001
       if (moving) stepPhase = (stepPhase + distance * 3.1) % (Math.PI * 2)
@@ -161,17 +171,18 @@ export function createPlayerBody(scene, url) {
       eye.updateMatrixWorld(true)
       for (const { side, joints } of arms) {
         const left = side === 'L'
-        const target = left
+        const target = contacts?.[side].wrist.clone() ?? (left
           ? new THREE.Vector3(0.02 + 0.31 * hip, -0.29 + 0.04 * hip + drop, -0.58 + 0.01 * hip)
-          : new THREE.Vector3(0.13 + 0.32 * hip, -0.35 - 0.02 * hip + drop, -0.46 - 0.07 * hip)
-        target.y += recoil * 0.12
-        if (left) {
+          : new THREE.Vector3(0.13 + 0.32 * hip, -0.35 - 0.02 * hip + drop, -0.46 - 0.07 * hip))
+        if (!contacts) target.y += recoil * 0.12
+        if (left && !contacts) {
           target.x -= reloadTravel * 0.07
           target.y -= reloadTravel * 0.30
           target.z += reloadTravel * 0.20
         }
         const pole = new THREE.Vector3(left ? -0.25 : 0.25, -0.8, 0.2)
-        poseArm(...joints, target, pole, new THREE.Vector3(left ? 0.12 : -0.12, -0.12, -1))
+        const direction = contacts?.[side].direction ?? new THREE.Vector3(left ? 0.12 : -0.12, -0.12, -1)
+        poseArm(...joints, target, pole, direction, contacts?.[side].width)
       }
     },
     dispose() {

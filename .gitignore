@@ -27,3 +27,6 @@ __pycache__/
 # Full-resolution working renders; publish the smaller WebP copies
 /public/architecture/*.png
 /public/maps/*.png
+
+# Runtime decorative smoke prop
+!/public/models/smoke-prop.glb

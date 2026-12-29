@@ -25,8 +25,8 @@ test('releasing aim smoothly returns to the right-hand resting pose', () => {
   let frame
   for (let i = 0; i < 120; i++) frame = pose.update(0, true, 1 / 60, true, 16 / 9)
   const first = pose.update(0, true, 1 / 60, false, 16 / 9)
-  assert.ok(first.x > frame.x && first.x < 0.36)
+  assert.ok(first.x > frame.x && first.x < 0.28)
   for (let i = 0; i < 120; i++) frame = pose.update(0, true, 1 / 60, false, 16 / 9)
-  assert.equal(frame.x, 0.36)
-  assert.equal(frame.z, -0.80)
+  assert.equal(frame.x, 0.28)
+  assert.equal(frame.z, -0.62)
 })

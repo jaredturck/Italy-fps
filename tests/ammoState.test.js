@@ -9,15 +9,16 @@ function finishReload(ammo) {
   assert.equal(completed, true)
 }
 
-test('both weapons have independent three-magazine inventories', () => {
+test('inventories have independent capacities and reserve counts', () => {
   const ammo = createAmmoState()
-  for (const weapon of ['rifle', 'awp']) {
-    assert.deepEqual(ammo.snapshot(weapon), { rounds: 30, magazines: 3, reloading: false })
-    assert.equal(ammo.startReload(weapon), false)
-  }
+  assert.deepEqual(ammo.snapshot('rifle'), { rounds: 30, magazines: 3, reloading: false })
+  assert.deepEqual(ammo.snapshot('awp'), { rounds: 5, magazines: 4, reloading: false })
+  assert.equal(ammo.reserveRounds('rifle'), 60)
+  assert.equal(ammo.reserveRounds('awp'), 15)
+  for (const weapon of ['rifle', 'awp']) assert.equal(ammo.startReload(weapon), false)
   assert.equal(ammo.fire('rifle'), true)
   assert.equal(ammo.snapshot('rifle').rounds, 29)
-  assert.equal(ammo.snapshot('awp').rounds, 30)
+  assert.equal(ammo.snapshot('awp').rounds, 5)
 })
 
 test('empty magazines can reload and cannot fire during the animation', () => {
@@ -34,26 +35,31 @@ test('empty magazines can reload and cannot fire during the animation', () => {
   assert.equal(ammo.progress, null)
 })
 
-test('manual reload retains partial magazines and cancellation changes no ammunition', () => {
+test('manual reload retains partial rounds and cancellation changes no ammunition', () => {
   const ammo = createAmmoState()
-  for (let i = 0; i < 10; i++) ammo.fire('awp')
+  for (let i = 0; i < 2; i++) ammo.fire('awp')
   assert.equal(ammo.startReload('awp'), true)
   ammo.update(0.1)
   assert.equal(ammo.cancelReload(), true)
-  assert.equal(ammo.snapshot('awp').rounds, 20)
+  assert.equal(ammo.snapshot('awp').rounds, 3)
+  assert.equal(ammo.reserveRounds('awp'), 15)
   assert.equal(ammo.startReload('awp'), true)
   finishReload(ammo)
-  assert.equal(ammo.snapshot('awp').rounds, 30)
-  assert.equal(ammo.snapshot('awp').magazines, 3)
-  for (let i = 0; i < 30; i++) ammo.fire('awp')
+  assert.equal(ammo.snapshot('awp').rounds, 5)
+  assert.equal(ammo.reserveRounds('awp'), 13)
+  for (let i = 0; i < 5; i++) ammo.fire('awp')
   ammo.startReload('awp')
   finishReload(ammo)
-  for (let i = 0; i < 30; i++) ammo.fire('awp')
+  for (let i = 0; i < 5; i++) ammo.fire('awp')
   ammo.startReload('awp')
   finishReload(ammo)
-  assert.equal(ammo.snapshot('awp').rounds, 20)
-  for (let i = 0; i < 20; i++) ammo.fire('awp')
+  for (let i = 0; i < 5; i++) ammo.fire('awp')
+  ammo.startReload('awp')
+  finishReload(ammo)
+  assert.equal(ammo.snapshot('awp').rounds, 3)
+  for (let i = 0; i < 3; i++) ammo.fire('awp')
   assert.deepEqual(ammo.snapshot('awp'), { rounds: 0, magazines: 0, reloading: false })
+  assert.equal(ammo.reserveRounds('awp'), 0)
   assert.equal(ammo.startReload('awp'), false)
 })
 

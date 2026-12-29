@@ -3,9 +3,11 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { disposeModel } from './modelResources'
 import { createViewModelPose, PROP_SCALE } from './viewModelPose'
 import { createViewModelMotion } from './viewModelMotion'
+import { createAirMotion } from './airMotion'
 import { createFlashTexture, createMuzzleFlash } from './muzzleFlash'
 import { reloadPose } from './reloadPose'
 import { createPlayerBody } from './playerBody'
+import { viewModelContacts } from './viewModelContacts'
 
 export function createViewModel(urls, fov) {
   // Render in camera space so the prop stays visible near walls and floors.
@@ -14,8 +16,10 @@ export function createViewModel(urls, fov) {
   const camera = new THREE.PerspectiveCamera(fov, 1, 0.03, 10)
   const pivot = new THREE.Group()
   const awpPivot = new THREE.Group()
+  const smokePivot = new THREE.Group()
   awpPivot.visible = false
-  scene.add(pivot, awpPivot)
+  smokePivot.visible = false
+  scene.add(pivot, awpPivot, smokePivot)
   scene.add(new THREE.HemisphereLight(0xfff2e1, 0xb8c8d9, 2.3))
   const key = new THREE.DirectionalLight(0xffe4c4, 3)
   key.position.set(-2, 4, 3)
@@ -29,13 +33,16 @@ export function createViewModel(urls, fov) {
   const pose = createViewModelPose()
   const body = createPlayerBody(bodyScene, urls.body)
   const awpMotion = createViewModelMotion()
+  const awpAir = createAirMotion()
   const flashTexture = createFlashTexture()
   const flashes = {}
   const magazines = {}
+  const props = {}
   let aspect = 1
   let model
   const models = []
   let disposed = false
+  let throwTime = 1
 
   function loadProp(url, parent, scale, yaw, onLoaded) {
     new GLTFLoader().loadAsync(url).then((gltf) => {
@@ -65,14 +72,17 @@ export function createViewModel(urls, fov) {
     flashes[weapon] = flash
   }
   loadProp(urls.rifle, pivot, PROP_SCALE, -1.55, (prop) => {
+    props.rifle = prop
     model = prop
     magazines.rifle = prop.getObjectByName('MagazineVisual')
     attachFlash('rifle', prop, [-1.76, 0.25, 0], 0.72, 0.075)
   })
-  loadProp(urls.awp, awpPivot, 0.43, -1.50, (prop) => {
+  loadProp(urls.awp, awpPivot, 0.34, -1.50, (prop) => {
+    props.awp = prop
     magazines.awp = prop.getObjectByName('MagazineVisual')
     attachFlash('awp', prop, [-2.17, 0.205, 0], 0.95, 0.11)
   })
+  if (urls.smoke) loadProp(urls.smoke, smokePivot, 1.35, 0)
 
   function resize(nextAspect) {
     aspect = nextAspect
@@ -80,10 +90,9 @@ export function createViewModel(urls, fov) {
     camera.updateProjectionMatrix()
   }
 
-  function update(distance, grounded, delta, player, recoil, reloadProgress = null, pitch = 0) {
-    const frame = pose.update(distance, grounded, delta, player.aiming, aspect)
+  function update(distance, grounded, delta, player, recoil, reloadProgress = null, pitch = 0, verticalSpeed = 0) {
+    const frame = pose.update(distance, grounded, delta, player.aiming, aspect, verticalSpeed)
     const reload = reloadPose(reloadProgress)
-    body.update({ pitch, aim: frame.aim, weapon: player.weapon, scoped: player.scopeLevel > 0, reloadTravel: reload.travel, recoil: recoil.pitch, distance, grounded, delta })
     const rifleDip = player.weapon === 'rifle' ? reload.dip : 0
     const awpDip = player.weapon === 'awp' ? reload.dip : 0
     pivot.position.set(frame.x, frame.y + recoil.pitch * 0.18 - rifleDip * 0.08, frame.z + recoil.pitch * 0.7)
@@ -91,19 +100,39 @@ export function createViewModel(urls, fov) {
     if (model) model.rotation.y = frame.modelYaw
     pivot.visible = player.weapon === 'rifle'
     awpPivot.visible = player.weapon === 'awp' && player.scopeLevel === 0
+    smokePivot.visible = player.weapon === 'smoke'
+    throwTime = Math.min(1, throwTime + Math.max(0, Math.min(delta, 0.1)) / 0.65)
+    const throwOffset = Math.sin(throwTime * Math.PI) * (1 - throwTime)
+    smokePivot.position.set(Math.min(0.25, aspect * 0.22) + frame.x, -0.28 + frame.y + throwOffset * 0.19, -0.56 - throwOffset * 0.20)
+    smokePivot.rotation.set(-0.22 - throwOffset * 0.8, -0.35, -0.12)
     const bob = awpMotion.update(distance, grounded, delta)
-    awpPivot.position.set(Math.min(0.38, aspect * 0.30) + bob.x, -0.43 + bob.y + recoil.pitch * 0.18 - awpDip * 0.08, -0.84 + recoil.pitch * 0.7)
-    awpPivot.rotation.set(-0.025 + recoil.pitch * 1.15, recoil.yaw * 0.9, bob.roll - awpDip * 0.16)
+    const air = awpAir.update(grounded, verticalSpeed, delta)
+    awpPivot.position.set(Math.min(0.29, aspect * 0.26) + bob.x, -0.34 + bob.y + recoil.pitch * 0.18 - awpDip * 0.08, -0.65 + recoil.pitch * 0.7)
+    awpPivot.rotation.set(-0.025 + air.pitch + recoil.pitch * 1.15, recoil.yaw * 0.9, bob.roll - awpDip * 0.16)
     for (const [weapon, magazine] of Object.entries(magazines)) {
       if (!magazine) continue
       const travel = player.weapon === weapon ? reload.travel : 0
       magazine.position.set(0, -3.5 * travel, 0.25 * travel)
     }
+    const prop = props[player.weapon]
+    let contacts = prop ? viewModelContacts(prop, player.weapon, reload.travel) : null
+    if (smokePivot.visible) {
+      contacts = {}
+      for (const side of ['L', 'R']) {
+        const left = side === 'L'
+        contacts[side] = {
+          wrist: smokePivot.position.clone().add(new THREE.Vector3(left ? -0.08 : 0.015, left ? -0.075 : -0.055, 0.035)),
+          direction: new THREE.Vector3(left ? 0.3 : -0.15, 0.25, -1).normalize(),
+        }
+      }
+    }
+    body.update({ pitch, aim: frame.aim, weapon: player.weapon, scoped: player.scopeLevel > 0, reloadTravel: reload.travel, recoil: recoil.pitch, distance, grounded, delta, contacts })
     for (const flash of Object.values(flashes)) flash.update(delta)
   }
 
   return {
     scene, bodyScene, camera, resize, update,
+    throwSmoke() { throwTime = 0 },
     fire(weapon) { flashes[weapon]?.fire() },
     clearFlashes() { for (const flash of Object.values(flashes)) flash.reset() },
     dispose() {

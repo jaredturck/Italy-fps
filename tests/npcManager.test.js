@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { createNavigation } from '../src/game/navigation.js'
 import { createNpcManager } from '../src/game/npcManager.js'
-import { createHealth } from '../src/game/health.js'
+import { createHealth, damageForZone } from '../src/game/health.js'
 
 test('health uses distinct zones and clamps at zero', () => {
   const health = createHealth()
@@ -18,6 +18,31 @@ test('health uses distinct zones and clamps at zero', () => {
   assert.equal(health.value, 10)
   health.apply('leg')
   assert.equal(health.alive, false)
+})
+
+test('the sniper uses its own game damage values', () => {
+  for (const zone of ['head', 'body']) {
+    const health = createHealth()
+    health.apply(zone, 'awp')
+    assert.equal(health.value, 0)
+  }
+  for (const zone of ['leg', 'foot']) {
+    const health = createHealth()
+    health.apply(zone, 'awp')
+    assert.equal(health.value, 20)
+    assert.equal(health.alive, true)
+  }
+  assert.equal(damageForZone('head', 'rifle'), 100)
+  assert.equal(damageForZone('body', 'rifle'), 34)
+  assert.equal(damageForZone('leg', 'rifle'), 20)
+  assert.equal(damageForZone('foot', 'rifle'), 20)
+  for (const [zone, shots] of [['head', 1], ['body', 3], ['leg', 5], ['foot', 5]]) {
+    const health = createHealth()
+    for (let i = 1; i < shots; i++) health.apply(zone, 'rifle')
+    assert.equal(health.alive, true)
+    health.apply(zone, 'rifle')
+    assert.equal(health.alive, false)
+  }
 })
 
 test('NPCs spawn, walk, accept visible hits and respawn', async () => {
@@ -45,6 +70,11 @@ test('NPCs spawn, walk, accept visible hits and respawn', async () => {
   camera.position.copy(npc.position).add(new THREE.Vector3(0, 1.68, 3))
   camera.lookAt(npc.position.x, npc.position.y + 1.68, npc.position.z)
   assert.equal(manager.hitTest(camera, 1), null)
+  camera.position.x += 0.145
+  camera.lookAt(npc.position.x + 0.145, npc.position.y + 1.68, npc.position.z)
+  assert.equal(manager.hitTest(camera, 10)?.zone, 'head')
+  camera.position.x -= 0.145
+  camera.lookAt(npc.position.x, npc.position.y + 1.68, npc.position.z)
   const hit = manager.hitTest(camera, 10)
   assert.equal(hit?.zone, 'head')
   assert.equal(manager.applyHit(hit), true)

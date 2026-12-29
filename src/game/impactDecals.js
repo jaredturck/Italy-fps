@@ -48,9 +48,9 @@ function makeImpactTexture() {
 }
 
 // Targets have cached world bounds because the map is static.
-function traceSurface(camera, targets, raycaster) {
+function traceSurface(camera, targets, raycaster, ndc = new THREE.Vector2(0, 0)) {
   camera.updateMatrixWorld(true)
-  raycaster.setFromCamera(new THREE.Vector2(0, 0), camera)
+  raycaster.setFromCamera(ndc, camera)
   raycaster.far = camera.far
   const candidates = targets.filter(({ bounds }) => raycaster.ray.intersectsBox(bounds)).map(({ object }) => object)
   return raycaster.intersectObjects(candidates, false)[0] ?? null
@@ -93,7 +93,7 @@ export function createImpactDecals(scene) {
         targets.push({ object, bounds })
       })
     },
-    trace(camera) { return traceSurface(camera, targets, raycaster) },
+    trace(camera, ndc) { return traceSurface(camera, targets, raycaster, ndc) },
     mark(camera, surface = undefined) {
       const hit = surface === undefined
         ? findWallImpact(camera, targets, raycaster)

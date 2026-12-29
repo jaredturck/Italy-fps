@@ -29,13 +29,15 @@ function setup() {
   globalThis.document = documentTarget
   let pauses = 0
   const shots = []
+  const throws = []
+  const equipment = []
   const controller = createPlayerController(canvas, camera, () => {
     pauses++
     controller.setEnabled(false)
-  }, undefined, (shot) => shots.push(shot))
+  }, (state) => equipment.push(state), (shot) => shots.push(shot), undefined, () => true, (long) => throws.push(long))
   controller.setEnabled(true)
   return {
-    windowTarget, documentTarget, canvas, camera, controller, shots,
+    windowTarget, documentTarget, canvas, camera, controller, shots, throws, equipment,
     get pauses() { return pauses },
     cleanup() {
       controller.dispose()
@@ -139,6 +141,67 @@ test('holding either Shift slows movement and releasing it restores speed', () =
     assert.ok(Math.abs(game.controller.update(0.1) - slow) < 0.001)
     emit(game.windowTarget, 'blur')
     assert.equal(game.controller.update(0.1), 0)
+  } finally {
+    game.cleanup()
+  }
+})
+
+test('holding primary repeats only until release or blur', () => {
+  const game = setup()
+  try {
+    game.canvas.focus()
+    emit(game.canvas, 'mousedown', { button: 0 })
+    assert.equal(game.shots.length, 1)
+    for (let i = 0; i < 5; i++) game.controller.update(0.1)
+    assert.ok(game.shots.length > 1)
+    emit(game.windowTarget, 'mouseup', { button: 0 })
+    const released = game.shots.length
+    for (let i = 0; i < 5; i++) game.controller.update(0.1)
+    assert.equal(game.shots.length, released)
+    emit(game.canvas, 'mousedown', { button: 0 })
+    emit(game.windowTarget, 'blur')
+    const blurred = game.shots.length
+    for (let i = 0; i < 5; i++) game.controller.update(0.1)
+    assert.equal(game.shots.length, blurred)
+  } finally {
+    game.cleanup()
+  }
+})
+
+test('mouse input can offset the separate spray camera layer', () => {
+  const game = setup()
+  try {
+    game.documentTarget.pointerLockElement = game.canvas
+    const original = [...game.camera.rotation.value]
+    game.controller.setSprayOffset(0.05, -0.02)
+    emit(game.documentTarget, 'mousemove', { movementX: -8, movementY: 20 })
+    const adjusted = game.camera.rotation.value
+    assert.ok(Math.abs(adjusted[0] - original[0]) < 1e-9)
+    assert.ok(Math.abs(adjusted[1] - original[1]) < 1e-9)
+  } finally {
+    game.cleanup()
+  }
+})
+
+test('smoke uses single clicks for short and long throws and stows cleanly', () => {
+  const game = setup()
+  try {
+    game.canvas.focus()
+    emit(game.windowTarget, 'keydown', { code: 'KeyG' })
+    assert.equal(game.controller.weapon, 'smoke')
+    assert.deepEqual(game.equipment.at(-1), { weapon: 'smoke', scopeLevel: 0 })
+    emit(game.canvas, 'mousedown', { button: 0 })
+    game.controller.update(0.1)
+    emit(game.canvas, 'mousedown', { button: 2 })
+    assert.deepEqual(game.throws, [false, true])
+    assert.equal(game.shots.length, 0)
+    assert.equal(game.controller.aiming, false)
+    emit(game.windowTarget, 'keydown', { code: 'KeyG', repeat: true })
+    assert.equal(game.controller.weapon, 'smoke')
+    emit(game.windowTarget, 'keydown', { code: 'KeyQ' })
+    assert.equal(game.controller.weapon, 'awp')
+    emit(game.canvas, 'mousedown', { button: 0 })
+    assert.equal(game.shots.at(-1).weapon, 'awp')
   } finally {
     game.cleanup()
   }
