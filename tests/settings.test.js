@@ -15,3 +15,15 @@ test('sensitivity is bounded, persisted and recovers from unavailable storage', 
   assert.doesNotThrow(() => saveSettings(broken, { sensitivity: 2 }))
   assert.equal(readSettings({ getItem: () => 'invalid' }).sensitivity, 1)
 })
+
+test('the bots toggle defaults on and persists alongside sensitivity', () => {
+  let value
+  const storage = { getItem: () => value, setItem: (_, next) => { value = next } }
+  assert.equal(readSettings(storage).botsEnabled, true)
+  saveSettings(storage, { sensitivity: 1, botsEnabled: false })
+  assert.equal(readSettings(storage).botsEnabled, false)
+  assert.equal(readSettings(storage).sensitivity, 1)
+  saveSettings(storage, { sensitivity: 2, botsEnabled: true })
+  assert.equal(readSettings(storage).botsEnabled, true)
+  assert.equal(readSettings(storage).sensitivity, 2)
+})

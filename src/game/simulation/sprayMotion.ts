@@ -25,10 +25,28 @@ export type SprayOffset = {
 
 export type SprayMotion = {
   reset: () => void;
-  fire: () => SprayFireResult;
-  update: (delta: number) => SprayOffset;
+  fire: (scale?: number) => SprayFireResult;
+  update: (delta: number, scale?: number) => SprayOffset;
   index: number;
 };
+
+// Spread multiplier for the shooter's movement state. The spray pattern keeps
+// exactly its shape; every offset in it simply grows by this factor, so the
+// bullets land in the same pattern, larger and more widely spaced.
+export function movementSpreadScale(grounded: boolean, sprinting: boolean): number {
+  if (!grounded) return 5;
+  if (sprinting) return 2.5;
+  return 1;
+}
+
+// Random angular bloom for weapons with no spray pattern (the AWP): pinpoint
+// at rest, opening up as the movement scale rises.
+export function movementBloom(scale: number, random: () => number = Math.random): { x: number; y: number } {
+  if (scale <= 1) return { x: 0, y: 0 };
+  const radius = (scale - 1) * 0.004 * Math.sqrt(random());
+  const angle = random() * Math.PI * 2;
+  return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
+}
 
 export function createSprayMotion(random: () => number = Math.random): SprayMotion {
   let index = 0;
@@ -44,19 +62,22 @@ export function createSprayMotion(random: () => number = Math.random): SprayMoti
 
   return {
     reset,
-    fire() {
+    fire(scale = 1) {
       const point = RIFLE_PATTERN[Math.min(index, RIFLE_PATTERN.length - 1)];
       const previous = RIFLE_PATTERN[Math.min(Math.max(0, index - 1), RIFLE_PATTERN.length - 1)];
+      // The stored position is always the plain pattern position; the movement
+      // scale is applied only to what a shot returns, so landing mid-spray
+      // restores normal spread at the very next shot without resetting.
       pitch += point[1] - previous[1];
       yaw -= point[0] - previous[0];
       index++;
       idle = 0;
       // Independent, small circular variation around each pattern point.
-      const radius = (0.0015 + Math.min(index - 1, 20) * 0.00014) * Math.sqrt(random());
+      const radius = (0.0015 + Math.min(index - 1, 20) * 0.00014) * Math.sqrt(random()) * scale;
       const angle = random() * Math.PI * 2;
-      return { pitch, yaw, spreadX: Math.cos(angle) * radius, spreadY: Math.sin(angle) * radius };
+      return { pitch: pitch * scale, yaw: yaw * scale, spreadX: Math.cos(angle) * radius, spreadY: Math.sin(angle) * radius };
     },
-    update(delta) {
+    update(delta, scale = 1) {
       const dt = Math.max(0, Math.min(delta, 0.1));
       idle += dt;
       if (idle > 0.18) {
@@ -65,7 +86,7 @@ export function createSprayMotion(random: () => number = Math.random): SprayMoti
         yaw *= decay;
         if (idle >= 0.65) reset();
       }
-      return { pitch, yaw };
+      return { pitch: pitch * scale, yaw: yaw * scale };
     },
     get index() { return index; }
   };

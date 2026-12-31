@@ -158,6 +158,26 @@ test('aliveStates reports a killed NPC as dead until it respawns', async () => {
   manager.dispose()
 })
 
+test('disabling bots hides them and makes them unhittable until re-enabled', async () => {
+  const { scene, layout, manager } = dropTestSetup()
+  await Promise.resolve()
+  await Promise.resolve()
+  manager.update(0.1, layout.spawn)
+  const npc = scene.getObjectByName('NPC_ridge')
+  assert.ok(npc.visible)
+  assert.equal(manager.aliveStates().ridge, true)
+  manager.setEnabled(false)
+  assert.equal(npc.visible, false)
+  assert.ok(Object.values(manager.aliveStates()).every((alive) => alive === false))
+  const camera = new THREE.PerspectiveCamera(65, 1, 0.08, 350)
+  camera.position.copy(npc.position).add(new THREE.Vector3(0, 1.68, 3))
+  camera.lookAt(npc.position.x, npc.position.y + 1.68, npc.position.z)
+  assert.equal(manager.hitTest(camera, 10), null)
+  manager.setEnabled(true)
+  assert.equal(npc.visible, true)
+  manager.dispose()
+})
+
 test('a dropped gun despawns after 20 seconds untouched', async () => {
   const { scene, layout, manager } = dropTestSetup()
   await Promise.resolve()

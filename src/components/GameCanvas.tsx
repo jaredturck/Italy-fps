@@ -3,7 +3,6 @@ import DefeatOverlay from "./DefeatOverlay";
 import Hud from "./Hud";
 import Scoreboard from "./Scoreboard";
 import PauseMenu from "./PauseMenu";
-import type { HudHit } from "./Hud";
 import { SCOPE_ZOOMS, scopeFov } from "../game/simulation/weaponState";
 import type { PlayerWeaponChange } from "../game/input/playerController";
 import type { GameAmmoChange, GameHandle, GameScoreRow } from "../game/scene/createGameScene";
@@ -17,7 +16,6 @@ type HudState = {
   ammo: GameAmmoChange;
   health: number;
   damageCount: number;
-  hit: HudHit;
   score: GameScoreRow[];
   error: string;
 };
@@ -29,7 +27,6 @@ const INITIAL_HUD_STATE: HudState = {
   ammo: { rounds: 30, magazines: 0, reserve: 60, reloading: false },
   health: 100,
   damageCount: 0,
-  hit: { count: 0, eliminated: false },
   score: [],
   error: ""
 };
@@ -46,6 +43,8 @@ export default function GameCanvas() {
   const gameRef = useRef<GameHandle | null>(null);
   const [sensitivity, setSensitivity] = useState(() => readSettings(getStorage()).sensitivity);
   const sensitivityRef = useRef(sensitivity);
+  const [botsEnabled, setBotsEnabled] = useState(() => readSettings(getStorage()).botsEnabled);
+  const botsRef = useRef(botsEnabled);
   const [hud, setHud] = useState<HudState>(INITIAL_HUD_STATE);
   const [showScoreboard, setShowScoreboard] = useState(false);
 
@@ -99,15 +98,13 @@ export default function GameCanvas() {
           onDamage() {
             if (!cancelled) setHud((current) => ({ ...current, damageCount: current.damageCount + 1 }));
           },
-          onHit(value) {
-            if (!cancelled) setHud((current) => ({ ...current, hit: { eliminated: value.eliminated, count: current.hit.count + 1 } }));
-          },
           onScoreChange(rows) {
             if (!cancelled) setHud((current) => ({ ...current, score: rows }));
           }
         });
         gameRef.current = game;
         game.setSensitivity(sensitivityRef.current);
+        game.setBotsEnabled(botsRef.current);
         return game.ready;
       })
       .catch((cause) => {
@@ -127,7 +124,14 @@ export default function GameCanvas() {
     sensitivityRef.current = next;
     setSensitivity(next);
     gameRef.current?.setSensitivity(next);
-    saveSettings(getStorage(), { sensitivity: next });
+    saveSettings(getStorage(), { sensitivity: next, botsEnabled: botsRef.current });
+  }
+
+  function changeBotsEnabled(value: boolean) {
+    botsRef.current = value;
+    setBotsEnabled(value);
+    gameRef.current?.setBotsEnabled(value);
+    saveSettings(getStorage(), { sensitivity: sensitivityRef.current, botsEnabled: value });
   }
 
   const zoom = SCOPE_ZOOMS[hud.weapon.scopeLevel];
@@ -136,10 +140,10 @@ export default function GameCanvas() {
     <>
       <div className={`${CONTENT_WIDTH} relative`}>
         <canvas ref={canvasRef} className={`block w-full bg-[#e2efec] rounded-[10px] shadow-[0_0_0_1px_#d4d9ce,0_8px_24px_#26342c12] cursor-grab [touch-action:none] active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-green focus-visible:[outline-offset:-2px] ${CANVAS_HEIGHTS}`} tabIndex={hud.isPaused ? -1 : 0} aria-label="Game map. Use WASD to move, G to equip smoke, R to reload, and Escape to pause." />
-        <Hud isPaused={hud.isPaused} weapon={hud.weapon} ammo={hud.ammo} health={hud.health} damageCount={hud.damageCount} hit={hud.hit} scopedShot={hud.scopedShot} zoom={zoom} fov={scopeFov(zoom)} />
+        <Hud isPaused={hud.isPaused} weapon={hud.weapon} ammo={hud.ammo} health={hud.health} damageCount={hud.damageCount} scopedShot={hud.scopedShot} zoom={zoom} fov={scopeFov(zoom)} />
         {showScoreboard && !hud.isPaused && <Scoreboard rows={hud.score} />}
         {hud.health === 0 && <DefeatOverlay onRespawn={() => gameRef.current?.respawnPlayer()} />}
-        {hud.isPaused && <PauseMenu sensitivity={sensitivity} onSensitivityChange={changeSensitivity} onResume={() => gameRef.current?.resume()} />}
+        {hud.isPaused && <PauseMenu sensitivity={sensitivity} onSensitivityChange={changeSensitivity} botsEnabled={botsEnabled} onBotsEnabledChange={changeBotsEnabled} onResume={() => gameRef.current?.resume()} />}
       </div>
       {hud.error
         ? <p className={`${CONTENT_WIDTH} mt-[10px] text-muted text-[13px] leading-[1.5]`} role="status">{hud.error}</p>

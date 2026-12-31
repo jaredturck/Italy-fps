@@ -67,6 +67,7 @@ export type NpcHit = {
   npc: Npc;
   zone: HitZone;
   distance: number;
+  point: THREE.Vector3;
 };
 
 export type NpcManager = {
@@ -74,6 +75,7 @@ export type NpcManager = {
   hitTest: (camera: THREE.Camera, maxDistance?: number, ndc?: THREE.Vector2) => NpcHit | null;
   applyHit: (hit: NpcHit | null | undefined, weapon?: WeaponId) => boolean;
   aliveStates: () => Partial<Record<NpcVariant, boolean>>;
+  setEnabled: (enabled: boolean) => void;
   dispose: () => void;
 };
 
@@ -116,6 +118,7 @@ export function createNpcManager(scene: THREE.Scene, navigation: Navigation, bas
   const npcs: Npc[] = [];
   const drops: { object: THREE.Group; time: number }[] = [];
   let disposed = false;
+  let enabled = true;
   let propModel: THREE.Object3D | undefined;
   const flashGeometry = new THREE.IcosahedronGeometry(1, 0);
   const flashMaterial = new THREE.MeshBasicMaterial({ color: 0xffd483, toneMapped: false });
@@ -364,6 +367,7 @@ export function createNpcManager(scene: THREE.Scene, navigation: Navigation, bas
 
   return {
     update(dt, player) {
+      if (!enabled) return;
       const step = Math.max(0, Math.min(dt, 0.1));
       for (const npc of npcs) updateNpc(npc, step, player);
       for (let i = drops.length - 1; i >= 0; i--) {
@@ -379,6 +383,7 @@ export function createNpcManager(scene: THREE.Scene, navigation: Navigation, bas
       }
     },
     hitTest(camera, maxDistance = Infinity, ndc = new THREE.Vector2(0, 0)) {
+      if (!enabled) return null;
       camera.updateMatrixWorld(true);
       raycaster.setFromCamera(ndc, camera);
       raycaster.far = maxDistance;
@@ -388,7 +393,7 @@ export function createNpcManager(scene: THREE.Scene, navigation: Navigation, bas
         npc.root.updateMatrixWorld(true);
         const hit = raycaster.intersectObjects(npc.volumes, false)[0];
         if (hit && (!closest || hit.distance < closest.distance)) {
-          closest = { npc, zone: hit.object.userData.zone as HitZone, distance: hit.distance };
+          closest = { npc, zone: hit.object.userData.zone as HitZone, distance: hit.distance, point: hit.point };
         }
       }
       return closest;
@@ -406,8 +411,26 @@ export function createNpcManager(scene: THREE.Scene, navigation: Navigation, bas
     },
     aliveStates() {
       const states: Partial<Record<NpcVariant, boolean>> = {};
-      for (const npc of npcs) states[npc.variant] = !npc.loaded || (npc.active && npc.health.alive);
+      // With bots toggled off they are out of the game entirely, so every bot
+      // reports dead and the scoreboard shows a skull for each of them.
+      for (const npc of npcs) states[npc.variant] = enabled && (!npc.loaded || (npc.active && npc.health.alive));
       return states;
+    },
+    setEnabled(value) {
+      enabled = value;
+      if (enabled) {
+        for (const npc of npcs) {
+          npc.root.visible = npc.active;
+          npc.shadow.visible = npc.active;
+        }
+        return;
+      }
+      for (const npc of npcs) {
+        npc.root.visible = false;
+        npc.shadow.visible = false;
+      }
+      for (const drop of drops) scene.remove(drop.object);
+      drops.length = 0;
     },
     dispose() {
       disposed = true;

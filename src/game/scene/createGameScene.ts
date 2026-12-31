@@ -7,10 +7,11 @@ import { disposeModel } from "./modelResources.ts";
 import { BASE_FOV, scopeFov } from "../simulation/weaponState.ts";
 import type { WeaponId } from "../simulation/weaponState.ts";
 import { createRecoilMotion } from "../simulation/recoilMotion.ts";
-import { createSprayMotion, spreadToNdc } from "../simulation/sprayMotion.ts";
+import { createSprayMotion, movementBloom, movementSpreadScale, spreadToNdc } from "../simulation/sprayMotion.ts";
 import { createAmmoState } from "../simulation/ammoState.ts";
 import type { AmmoSnapshot } from "../simulation/ammoState.ts";
 import { createImpactDecals } from "./impactDecals.ts";
+import { createHitMarkers } from "./hitMarkers.ts";
 import { createNavigation } from "../simulation/navigation.ts";
 import type { NavMesh, NavigationPoint } from "../simulation/navigation.ts";
 import { createNpcManager } from "./npcManager.ts";
@@ -32,10 +33,6 @@ export type GameAmmoChange = AmmoSnapshot & {
   reserve: number;
 };
 
-export type GameHit = {
-  eliminated: boolean;
-};
-
 export type GameScoreRow = ScoreRow & {
   alive: boolean;
 };
@@ -47,7 +44,6 @@ export type GameEvents = {
   onAmmoChange?: (ammo: GameAmmoChange) => void;
   onHealthChange?: (health: number) => void;
   onDamage?: () => void;
-  onHit?: (hit: GameHit) => void;
   onScoreChange?: (rows: GameScoreRow[]) => void;
 };
 
@@ -58,6 +54,7 @@ export type GameHandle = {
   ready: Promise<void>;
   resume: () => void;
   setSensitivity: (value: number) => void;
+  setBotsEnabled: (enabled: boolean) => void;
   applyPlayerDamage: (amount: number) => void;
   respawnPlayer: () => void;
   dispose: () => void;
@@ -67,7 +64,7 @@ const navmesh = navmeshData as NavMesh;
 const layout = layoutData as MapLayout;
 
 export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = {}): GameHandle {
-  const { onPauseChange, onWeaponChange, onScopedShot, onAmmoChange, onHealthChange, onHit, onDamage, onScoreChange } = events;
+  const { onPauseChange, onWeaponChange, onScopedShot, onAmmoChange, onHealthChange, onDamage, onScoreChange } = events;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#f3d9b3");
   const sky = createMediterraneanSky(scene);
@@ -110,7 +107,9 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
   const swapAudio = createSwapAudio(`${import.meta.env.BASE_URL}audio/`);
   const bmgAudio = createBmgAudio(`${import.meta.env.BASE_URL}audio/`);
   let npcs: NpcManager | undefined;
+  let botsEnabled = true;
   const impacts = createImpactDecals(scene);
+  const hitMarkers = createHitMarkers(scene);
   const player = createPlayerController(canvas, camera, {
     onPause: pause,
     onWeaponChange: weaponChanged,
@@ -182,22 +181,34 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
     if (!ammo.fire(weapon)) return false;
     if (weapon === "rifle") gunAudio.playShot();
     if (weapon === "awp") bmgAudio.playShot();
+    const spreadScale = movementSpreadScale(player.state.grounded, player.sprinting);
     let ndc: { x: number; y: number } | undefined;
     if (weapon === "rifle") {
-      const fired = spray.fire();
+      const fired = spray.fire(spreadScale);
       player.setSprayOffset(fired.pitch, fired.yaw);
       ndc = spreadToNdc(fired.spreadX, fired.spreadY, camera.fov, camera.aspect);
+    } else if (weapon === "awp") {
+      const bloom = movementBloom(spreadScale);
+      if (bloom.x !== 0 || bloom.y !== 0) ndc = spreadToNdc(bloom.x, bloom.y, camera.fov, camera.aspect);
     }
     const surface = impacts.trace(camera, ndc);
     const hit = npcs?.hitTest(camera, surface?.distance ?? camera.far, ndc ? new THREE.Vector2(ndc.x, ndc.y) : undefined);
     if (hit) {
       if (npcs?.applyHit(hit, weapon)) {
         score.recordHit("player", hit.zone);
-        if (!hit.npc.health.alive) score.recordKill("player", hit.npc.variant);
+        const killed = !hit.npc.health.alive;
+        if (killed) score.recordKill("player", hit.npc.variant);
         notifyScore();
-        onHit?.({ eliminated: !hit.npc.health.alive });
+        const towardShooter = hit.point.clone().sub(camera.position).normalize();
+        hitMarkers.spawn(hit.point.clone().addScaledVector(towardShooter, -0.04), killed ? "kill" : "hit");
       }
-    } else impacts.mark(camera, surface);
+    } else {
+      impacts.mark(camera, surface);
+      if (surface) {
+        const towardShooter = surface.point.clone().sub(camera.position).normalize();
+        hitMarkers.spawn(surface.point.clone().addScaledVector(towardShooter, -0.04), "miss");
+      }
+    }
     const settle = recoil.fire(weapon, aimed);
     if (weapon !== "rifle") player.addAimOffset(settle.pitch, settle.yaw);
     if (weapon === "awp" && aimed) onScopedShot?.();
@@ -270,6 +281,7 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
       },
       isObscured: smoke.obscures as (a: NavigationPoint, b: NavigationPoint) => boolean
     });
+    npcs.setEnabled(botsEnabled);
     renderer.shadowMap.needsUpdate = true;
     mapLoaded = true;
     player.setEnabled(!paused);
@@ -301,6 +313,7 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
     }
     if (!paused && health.alive) npcs?.update(dt, { ...player.state, speed: dt > 0 ? distance / dt : 0 });
     notifyScore();
+    hitMarkers.update(dt, camera.position);
     if (!paused && ammo.update(dt)) notifyAmmo();
     zoom += (player.zoom - zoom) * (1 - Math.exp(-18 * dt));
     if (Math.abs(player.zoom - zoom) < 0.0001) zoom = player.zoom;
@@ -310,7 +323,7 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
       camera.updateProjectionMatrix();
     }
     const kick = recoil.update(dt);
-    const sprayOffset = spray.update(dt);
+    const sprayOffset = spray.update(dt, movementSpreadScale(player.state.grounded, player.sprinting));
     player.setSprayOffset(sprayOffset.pitch, sprayOffset.yaw);
     player.setRecoilOffset(selectedWeapon === "rifle" ? 0 : kick.pitch, selectedWeapon === "rifle" ? 0 : kick.yaw);
     viewModel.update(distance, player.state.grounded, delta, player, kick, ammo.progress, camera.rotation.x, player.state.velocityY);
@@ -326,6 +339,10 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
   return {
     scene, camera, renderer, ready, resume,
     setSensitivity: player.setSensitivity,
+    setBotsEnabled(enabled) {
+      botsEnabled = enabled;
+      npcs?.setEnabled(enabled);
+    },
     applyPlayerDamage,
     respawnPlayer() {
       if (health.alive || disposed) return;
@@ -346,6 +363,7 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
       player.dispose();
       viewModel.dispose();
       impacts.dispose();
+      hitMarkers.dispose();
       smokeVisuals.dispose();
       gunAudio.dispose();
       swapAudio.dispose();

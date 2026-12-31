@@ -5,6 +5,7 @@ const SETTINGS_KEY = "italy-fps.settings.v1";
 
 export type Settings = {
   sensitivity: number;
+  botsEnabled: boolean;
 };
 
 export type SettingsStorage = {
@@ -19,15 +20,15 @@ export function normalizeSensitivity(value: number): number {
 
 export function readSettings(storage?: SettingsStorage | null): Settings {
   try {
-    const data: { sensitivity?: number } = JSON.parse(storage?.getItem(SETTINGS_KEY) ?? "{}");
-    return { sensitivity: normalizeSensitivity(data.sensitivity as number) };
+    const data: { sensitivity?: number; botsEnabled?: boolean } = JSON.parse(storage?.getItem(SETTINGS_KEY) ?? "{}");
+    return { sensitivity: normalizeSensitivity(data.sensitivity as number), botsEnabled: data.botsEnabled !== false };
   } catch {
-    return { sensitivity: DEFAULT_SENSITIVITY };
+    return { sensitivity: DEFAULT_SENSITIVITY, botsEnabled: true };
   }
 }
 
 export function saveSettings(storage: SettingsStorage | null | undefined, settings: Settings): void {
   try {
-    storage?.setItem(SETTINGS_KEY, JSON.stringify({ sensitivity: normalizeSensitivity(settings.sensitivity) }));
+    storage?.setItem(SETTINGS_KEY, JSON.stringify({ sensitivity: normalizeSensitivity(settings.sensitivity), botsEnabled: settings.botsEnabled !== false }));
   } catch { /* Storage may be unavailable in private sessions. */ }
 }

@@ -4,12 +4,14 @@ import { DEFAULT_SENSITIVITY, SENSITIVITY_RANGE } from "../general/settings";
 type PauseMenuProps = {
   sensitivity: number;
   onSensitivityChange: (value: number) => void;
+  botsEnabled: boolean;
+  onBotsEnabledChange: (value: boolean) => void;
   onResume: () => void;
 };
 
 const PANEL_FOCUS = "focus-visible:outline-[3px] focus-visible:outline-solid focus-visible:outline-green focus-visible:outline-offset-[3px]";
 
-export default function PauseMenu({ sensitivity, onSensitivityChange, onResume }: PauseMenuProps) {
+export default function PauseMenu({ sensitivity, onSensitivityChange, botsEnabled, onBotsEnabledChange, onResume }: PauseMenuProps) {
   const resumeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -27,6 +29,12 @@ export default function PauseMenu({ sensitivity, onSensitivityChange, onResume }
           <input id="mouse-sensitivity" className={`w-full accent-green ${PANEL_FOCUS}`} type="range" min={SENSITIVITY_RANGE.min} max={SENSITIVITY_RANGE.max}
             step={SENSITIVITY_RANGE.step} value={sensitivity} onChange={(event) => onSensitivityChange(Number(event.target.value))} />
           <button className={`justify-self-start w-auto m-0 px-0 py-[3px] border-0 rounded-[7px] bg-transparent text-[13px] text-pine underline [font-weight:650] cursor-pointer hover:bg-transparent hover:text-pine-dark ${PANEL_FOCUS}`} type="button" onClick={() => onSensitivityChange(DEFAULT_SENSITIVITY)}>Reset sensitivity</button>
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <span id="bots-toggle-label">Bots</span>
+            <button className={`relative h-[31px] w-[51px] shrink-0 rounded-full border-0 cursor-pointer transition-colors duration-200 ${botsEnabled ? "bg-[#34c759]" : "bg-[#c9cdc0]"} ${PANEL_FOCUS}`} type="button" role="switch" aria-checked={botsEnabled} aria-labelledby="bots-toggle-label" onClick={() => onBotsEnabledChange(!botsEnabled)}>
+              <span className={`absolute top-[2px] left-[2px] h-[27px] w-[27px] rounded-full bg-white shadow-[0_2px_6px_#00000040] transition-transform duration-200 ${botsEnabled ? "translate-x-[20px]" : "translate-x-0"}`} />
+            </button>
+          </div>
         </div>
         <button ref={resumeRef} className={`w-full mt-5 px-4 py-[11px] border-0 rounded-[7px] bg-pine text-white [font-weight:650] cursor-pointer hover:bg-pine-dark ${PANEL_FOCUS}`} type="button" onClick={onResume}>Resume game</button>
       </div>
