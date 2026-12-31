@@ -22,6 +22,7 @@ import layoutData from "../data/map-layout.json";
 import type { MapLayout } from "../simulation/collisionWorld.ts";
 import { createSmokeSimulation } from "../simulation/smokeSimulation.ts";
 import { createSmokeRenderer } from "./smokeRenderer.ts";
+import { createGunAudio, createSwapAudio } from "./gunAudio.ts";
 
 export type GameAmmoChange = AmmoSnapshot & {
   reserve: number;
@@ -92,6 +93,8 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
   const navigation = createNavigation(navmesh, layout);
   const smoke = createSmokeSimulation(layout);
   const smokeVisuals = createSmokeRenderer(scene, smoke, `${import.meta.env.BASE_URL}models/smoke-prop.glb`);
+  const gunAudio = createGunAudio(`${import.meta.env.BASE_URL}audio/`);
+  const swapAudio = createSwapAudio(`${import.meta.env.BASE_URL}audio/`);
   let npcs: NpcManager | undefined;
   const impacts = createImpactDecals(scene);
   const player = createPlayerController(canvas, camera, {
@@ -123,6 +126,7 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
       return;
     }
     if (state.weapon !== selectedWeapon) {
+      swapAudio.playSwap();
       ammo.cancelReload();
       spray.reset();
       player.setSprayOffset(0, 0);
@@ -148,6 +152,7 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
   function fire(shot: PlayerShot): boolean {
     const { weapon, aimed } = shot;
     if (!ammo.fire(weapon)) return false;
+    if (weapon === "rifle") gunAudio.playShot();
     let ndc: { x: number; y: number } | undefined;
     if (weapon === "rifle") {
       const fired = spray.fire();
@@ -296,6 +301,8 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
       viewModel.dispose();
       impacts.dispose();
       smokeVisuals.dispose();
+      gunAudio.dispose();
+      swapAudio.dispose();
       sky.dispose();
       npcs?.dispose();
       renderer.setAnimationLoop(null);
