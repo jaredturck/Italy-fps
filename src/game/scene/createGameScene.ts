@@ -25,11 +25,15 @@ import { createMediterraneanSky } from "./mediterraneanSky.ts";
 import navmeshData from "../data/navmesh.json";
 import layoutData from "../data/map-layout.json";
 import type { MapLayout } from "../simulation/collisionWorld.ts";
-import { createSmokeSimulation } from "../simulation/smokeSimulation.ts";
+import { createSmokeSimulation, SMOKE } from "../simulation/smokeSimulation.ts";
+import { blindDuration, createFlashSimulation, FLASH_FUSE } from "../simulation/flashSimulation.ts";
+import { createFlashRenderer } from "./flashRenderer.ts";
+import { createTrajectoryRenderer } from "./trajectoryRenderer.ts";
 import { MELEE_RANGE } from "../simulation/melee.ts";
 import type { MeleeKind } from "../simulation/melee.ts";
 import { createSmokeRenderer } from "./smokeRenderer.ts";
 import { createGunAudio, createSwapAudio, createBmgAudio, createWhooshAudio, createPlayerHitAudio } from "./gunAudio.ts";
+import { createItemAudio } from "./itemAudio.ts";
 
 export type GameAmmoChange = AmmoSnapshot & {
   reserve: number;
@@ -47,6 +51,7 @@ export type GameEvents = {
   onAmmoChange?: (ammo: GameAmmoChange) => void;
   onHealthChange?: (health: number) => void;
   onDamage?: () => void;
+  onFlashBlind?: (duration: number) => void;
   onScoreChange?: (rows: GameScoreRow[]) => void;
 };
 
@@ -70,7 +75,7 @@ const navmesh = navmeshData as NavMesh;
 const layout = layoutData as MapLayout;
 
 export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = {}): GameHandle {
-  const { onPauseChange, onInventoryChange, onWeaponChange, onScopedShot, onAmmoChange, onHealthChange, onDamage, onScoreChange } = events;
+  const { onPauseChange, onInventoryChange, onWeaponChange, onScopedShot, onAmmoChange, onHealthChange, onDamage, onScoreChange, onFlashBlind } = events;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#f3d9b3");
   const sky = createMediterraneanSky(scene);
@@ -108,8 +113,17 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
     ...VARIANTS.map((variant) => ({ id: variant, name: variant.charAt(0).toUpperCase() + variant.slice(1), player: false }))
   ]);
   const navigation = createNavigation(navmesh, layout);
-  const smoke = createSmokeSimulation(layout);
+  const itemAudio = createItemAudio();
+  const smoke = createSmokeSimulation(layout, {
+    onBounce: (point, impact) => itemAudio.playBounce(point.distanceTo(camera.position), impact),
+    onBloom: (point) => itemAudio.playSmokeBloom(point.distanceTo(camera.position))
+  });
   const smokeVisuals = createSmokeRenderer(scene, smoke, `${import.meta.env.BASE_URL}models/smoke-prop.glb`);
+  const flash = createFlashSimulation(layout, {
+    onBounce: (point, impact) => itemAudio.playBounce(point.distanceTo(camera.position), impact)
+  });
+  const flashVisuals = createFlashRenderer(scene);
+  const trajectory = createTrajectoryRenderer(scene);
   const gunAudio = createGunAudio(`${import.meta.env.BASE_URL}audio/`);
   const swapAudio = createSwapAudio(`${import.meta.env.BASE_URL}audio/`);
   const bmgAudio = createBmgAudio(`${import.meta.env.BASE_URL}audio/`);
@@ -129,6 +143,8 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
     onReload: beginReload,
     canAim: () => !ammo.reloading,
     onThrowSmoke: throwSmoke,
+    onThrowFlash: throwFlash,
+    onChargeStart: (item) => { if (item === "flash") itemAudio.playPinPull(); else itemAudio.playSmokeRelease(); },
     onClearDecals: () => impacts.clear()
   });
   const viewModel = createViewModel({
@@ -154,7 +170,7 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
   }
   notifyScore();
   function weaponChanged(state: PlayerWeaponChange) {
-    if (state.weapon === "smoke" || state.weapon === "knife") {
+    if (state.weapon === "smoke" || state.weapon === "knife" || state.weapon === "flash") {
       ammo.cancelReload();
       spray.reset();
       recoil.reset();
@@ -179,9 +195,11 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
   }
   function melee(kind: MeleeKind) {
     if (paused || !health.alive || !mapLoaded) return;
+    itemAudio.playKnifeSwing(kind);
     viewModel.melee(kind);
     const hit = npcs?.meleeTest(camera, MELEE_RANGE);
     if (hit && npcs?.applyMelee(hit, kind, camera.position)) {
+      itemAudio.playKnifeHit();
       score.recordHit("player", hit.zone);
       const killed = !hit.npc.health.alive;
       if (killed) score.recordKill("player", hit.npc.variant);
@@ -195,6 +213,25 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
     const direction = camera.getWorldDirection(new THREE.Vector3());
     smoke.throw(camera.position, direction, long, power);
     viewModel.throwSmoke();
+  }
+  function throwFlash(long: boolean, power = 0) {
+    if (paused || !health.alive || !mapLoaded) return;
+    const direction = camera.getWorldDirection(new THREE.Vector3());
+    flash.throw(camera.position, direction, long, power);
+    viewModel.throwSmoke();
+  }
+  // A flashbang pops: everyone with a clear view of it — bots and the
+  // player alike — is blinded by how directly they were facing it.
+  function detonateFlash(point: THREE.Vector3) {
+    itemAudio.playFlashBang(point.distanceTo(camera.position));
+    flashVisuals.burst(point);
+    npcs?.applyFlash(point);
+    const eye = camera.position;
+    const direction = camera.getWorldDirection(new THREE.Vector3());
+    const clear = navigation.visibleBetween?.(eye, point) === true && !smoke.obscures(eye, point);
+    if (!clear) return;
+    const duration = blindDuration(eye, direction, point);
+    if (duration > 0) onFlashBlind?.(duration);
   }
   function beginReload() {
     if (!ammo.startReload(selectedWeapon)) return;
@@ -357,7 +394,24 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
     if (!paused && health.alive) {
       gameTime += dt;
       smoke.update(dt);
+      for (const point of flash.update(dt)) detonateFlash(point);
     }
+    flashVisuals.sync(flash);
+    flashVisuals.update(dt);
+    // While a throw is being charged, trace where it will go: the
+    // prediction runs the throw's own physics, bounces and all. A
+    // smoke's trace ends where it would bloom; a flashbang's ends at
+    // its fuse, mid-flight if it is still travelling.
+    const charging = player.throwState;
+    if (charging && !paused && health.alive && (player.weapon === "smoke" || player.weapon === "flash")) {
+      const direction = new THREE.Vector3();
+      camera.getWorldDirection(direction);
+      const origin = camera.position.clone().addScaledVector(direction, 0.35);
+      origin.y -= 0.08;
+      const isFlash = player.weapon === "flash";
+      const prediction = smoke.predict(origin, direction, charging.long, charging.power, isFlash ? FLASH_FUSE : SMOKE.maxFuse, isFlash ? undefined : SMOKE.fuse);
+      trajectory.show(prediction.points, prediction.bounces, prediction.end, prediction.landed, camera.position);
+    } else trajectory.hide();
     if (!paused && health.alive) npcs?.update(dt, { ...player.state, speed: dt > 0 ? distance / dt : 0 });
     notifyScore();
     hitMarkers.update(dt, camera.position);
@@ -403,6 +457,7 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
       spray.reset();
       recoil.reset();
       smoke.clear();
+      flash.clear();
       notifyAmmo();
       player.respawn();
       player.setEnabled(mapLoaded);
@@ -417,6 +472,9 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
       impacts.dispose();
       hitMarkers.dispose();
       smokeVisuals.dispose();
+      flashVisuals.dispose();
+      trajectory.dispose();
+      itemAudio.dispose();
       gunAudio.dispose();
       swapAudio.dispose();
       bmgAudio.dispose();

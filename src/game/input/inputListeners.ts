@@ -11,7 +11,7 @@ export type InputHandlers = {
   onInventory: () => void;
   onSwitchWeapon: () => void;
   onToggleSmoke: () => void;
-  onSelectWeapon: (target: "rifle" | "secondary" | "smoke" | "knife") => void;
+  onSelectWeapon: (target: "rifle" | "secondary" | "smoke" | "knife" | "flash") => void;
   onReload: () => void;
   onClearDecals: () => void;
   onPrimaryDown: () => void;
@@ -117,6 +117,9 @@ export function createInputListeners(canvas: HTMLCanvasElement, handlers: InputH
     } else if (event.code === "Digit5" && !event.repeat) {
       event.preventDefault();
       handlers.onSelectWeapon("smoke");
+    } else if (event.code === "Digit4" && !event.repeat) {
+      event.preventDefault();
+      handlers.onSelectWeapon("flash");
     } else if (event.code === "KeyR" && !event.repeat) {
       event.preventDefault();
       handlers.onReload();

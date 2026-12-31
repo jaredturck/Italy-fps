@@ -29,11 +29,11 @@ export default function Hud({ isPaused, weapon, ammo, health, damageCount, scope
       {isScoped
         ? <ScopeOverlay level={weapon.scopeLevel} shot={scopedShot} zoom={zoom} fov={fov} />
         : <div className={`absolute left-4 bottom-4 flex items-baseline gap-3 px-3 py-2 text-[#fffdf4] ${HUD_PANEL}`} aria-live="polite">
-          <strong className="text-[15px]">{weapon.weapon === "smoke" ? "Smoke" : weapon.weapon === "knife" ? "Knife" : weapon.weapon === "rifle" ? "AK-47" : weapon.weapon === "aug" ? "AUG" : "AWP"}</strong>
-          <span className="text-[11px] text-[#d1dfd5]">{weapon.weapon === "smoke" ? "G · Stow" : weapon.weapon === "knife" ? "L · Light stab · R · Heavy stab" : "Q · Switch · G · Smoke"}</span>
+          <strong className="text-[15px]">{weapon.weapon === "smoke" ? "Smoke" : weapon.weapon === "flash" ? "Flashbang" : weapon.weapon === "knife" ? "Knife" : weapon.weapon === "rifle" ? "AK-47" : weapon.weapon === "aug" ? "AUG" : "AWP"}</strong>
+          <span className="text-[11px] text-[#d1dfd5]">{weapon.weapon === "smoke" ? "G · Flashbang" : weapon.weapon === "flash" ? "G · Smoke" : weapon.weapon === "knife" ? "L · Light stab · R · Heavy stab" : "Q · Switch · G · Smoke"}</span>
         </div>}
-      {weapon.weapon === "smoke" && <div className={`absolute right-4 bottom-4 z-[2] flex items-baseline gap-[7px] px-3 py-[7px] text-base [line-height:normal] text-[#d1dfd5] ${HUD_PANEL}`}>L · Short / R · Long · Hold to charge</div>}
-      {weapon.weapon !== "smoke" && weapon.weapon !== "knife" && <div className={`absolute right-4 bottom-4 z-[2] flex items-baseline gap-[7px] px-3 py-[7px] text-base [line-height:normal] text-[#d1dfd5] ${HUD_PANEL}`} aria-label={`${ammo.rounds} loaded, ${ammo.reserve} rounds in reserve`}>
+      {(weapon.weapon === "smoke" || weapon.weapon === "flash") && <div className={`absolute right-4 bottom-4 z-[2] flex items-baseline gap-[7px] px-3 py-[7px] text-base [line-height:normal] text-[#d1dfd5] ${HUD_PANEL}`}>L · Short / R · Long · Hold to charge</div>}
+      {weapon.weapon !== "smoke" && weapon.weapon !== "knife" && weapon.weapon !== "flash" && <div className={`absolute right-4 bottom-4 z-[2] flex items-baseline gap-[7px] px-3 py-[7px] text-base [line-height:normal] text-[#d1dfd5] ${HUD_PANEL}`} aria-label={`${ammo.rounds} loaded, ${ammo.reserve} rounds in reserve`}>
         <strong className="text-[#fffdf4] text-[26px]">{ammo.rounds}</strong><span className="opacity-65">/</span><span>{ammo.reserve}</span>
         {ammo.reloading && <small className="text-[11px]" role="status">Reloading</small>}
       </div>}

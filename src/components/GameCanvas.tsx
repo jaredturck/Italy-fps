@@ -35,6 +35,27 @@ const INITIAL_HUD_STATE: HudState = {
 const CONTENT_WIDTH = "mx-auto w-[min(100%_-_96px,1320px)] max-[800px]:w-[min(100%_-_48px,1320px)] max-[600px]:w-[calc(100%_-_32px)]";
 const CANVAS_HEIGHTS = "[height:clamp(400px,calc(100vh_-_210px),1440px)] supports-[height:100svh]:[height:clamp(400px,calc(100svh_-_210px),1440px)] min-[801px]:[height:clamp(440px,calc(100vh_-_176px),1440px)] min-[801px]:supports-[height:100svh]:[height:clamp(440px,calc(100svh_-_176px),1440px)] max-[600px]:[height:clamp(360px,calc(100vh_-_210px),1000px)] max-[600px]:supports-[height:100svh]:[height:clamp(360px,calc(100svh_-_210px),1000px)]";
 
+// The white-out from a flashbang: fully white while the blind is strong,
+// then fading over the last stretch as sight comes back.
+function FlashOverlay({ duration, peak }: { duration: number; peak: number }) {
+  const [opacity, setOpacity] = useState(peak);
+  useEffect(() => {
+    const started = performance.now();
+    const fade = Math.min(1.2, duration * 0.45);
+    let frame = 0;
+    const tick = () => {
+      const remaining = duration - (performance.now() - started) / 1000;
+      if (remaining <= 0) { setOpacity(0); return; }
+      setOpacity(peak * Math.min(1, remaining / fade));
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [duration, peak]);
+  if (opacity <= 0) return null;
+  return <div className="absolute inset-0 z-[4] rounded-[10px] bg-white pointer-events-none" style={{ opacity }} aria-hidden="true" />;
+}
+
 function getStorage(): SettingsStorage | undefined {
   try { return window.localStorage; } catch { return undefined; }
 }
@@ -51,6 +72,8 @@ export default function GameCanvas() {
   const [hud, setHud] = useState<HudState>(INITIAL_HUD_STATE);
   const [showScoreboard, setShowScoreboard] = useState(false);
   const [inventoryOpen, setInventoryOpen] = useState(false);
+  const [flashBlind, setFlashBlind] = useState<{ duration: number; peak: number; id: number } | null>(null);
+  const flashIdRef = useRef(0);
 
   useEffect(() => {
     if (!inventoryOpen) return;
@@ -119,6 +142,9 @@ export default function GameCanvas() {
           },
           onScoreChange(rows) {
             if (!cancelled) setHud((current) => ({ ...current, score: rows }));
+          },
+          onFlashBlind(duration) {
+            if (!cancelled) setFlashBlind({ duration, peak: Math.min(1, duration / 3), id: ++flashIdRef.current });
           }
         });
         gameRef.current = game;
@@ -169,6 +195,7 @@ export default function GameCanvas() {
       <div className={`${CONTENT_WIDTH} relative`}>
         <canvas ref={canvasRef} className={`block w-full bg-[#e2efec] rounded-[10px] shadow-[0_0_0_1px_#d4d9ce,0_8px_24px_#26342c12] cursor-grab [touch-action:none] active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-green focus-visible:[outline-offset:-2px] ${CANVAS_HEIGHTS}`} tabIndex={hud.isPaused ? -1 : 0} aria-label="Game map. Use WASD to move, G to equip smoke, R to reload, and Escape to pause." />
         <Hud isPaused={hud.isPaused} weapon={hud.weapon} ammo={hud.ammo} health={hud.health} damageCount={hud.damageCount} scopedShot={hud.scopedShot} zoom={zoom} fov={scopeFov(zoom)} />
+        {flashBlind && <FlashOverlay key={flashBlind.id} duration={flashBlind.duration} peak={flashBlind.peak} />}
         {showScoreboard && !hud.isPaused && <Scoreboard rows={hud.score} />}
         {hud.health === 0 && <DefeatOverlay onRespawn={() => gameRef.current?.respawnPlayer()} />}
         {hud.isPaused && !inventoryOpen && <PauseMenu sensitivity={sensitivity} onSensitivityChange={changeSensitivity} botsEnabled={botsEnabled} onBotsEnabledChange={changeBotsEnabled} botDifficulty={botDifficulty} onBotDifficultyChange={changeBotDifficulty} onResume={() => gameRef.current?.resume()} />}
@@ -176,7 +203,7 @@ export default function GameCanvas() {
       </div>
       {hud.error
         ? <p className={`${CONTENT_WIDTH} mt-[10px] text-muted text-[13px] leading-[1.5]`} role="status">{hud.error}</p>
-        : <p className={`${CONTENT_WIDTH} mt-[10px] text-muted text-[13px] leading-[1.5]`}>Click to capture the mouse. Tap left click for one shot or hold it to fire the rifle or AUG continuously. Move with WASD or arrows, hold Shift to walk, and jump with Space. R reloads, Q switches weapons, 1 draws the AK-47, 2 draws your secondary weapon and 3 draws the knife — with the knife out, left click does a light underarm stab and right click a heavy overarm stab, both only reach up close, and a heavy stab landed in an enemy's back kills instantly. You carry the AK-47 plus one secondary: press I to open the inventory and choose the AWP or the AUG for that slot. Hold right mouse to aim with the AK-47 or look through the AUG's fixed 1× scope, or click to cycle AWP zoom. G equips smoke. Left click throws short and right click throws long; hold either button to charge a longer, bouncier throw. Hold Tab for the scoreboard and press C to clear bullet holes. Esc pauses.</p>}
+        : <p className={`${CONTENT_WIDTH} mt-[10px] text-muted text-[13px] leading-[1.5]`}>Click to capture the mouse. Tap left click for one shot or hold it to fire the rifle or AUG continuously. Move with WASD or arrows, hold Shift to walk, and jump with Space. R reloads, Q switches weapons, 1 draws the AK-47, 2 draws your secondary weapon and 3 draws the knife — with the knife out, left click does a light underarm stab and right click a heavy overarm stab, both only reach up close, and a heavy stab landed in an enemy's back kills instantly. You carry the AK-47 plus one secondary: press I to open the inventory and choose the AWP or the AUG for that slot. Hold right mouse to aim with the AK-47 or look through the AUG's fixed 1× scope, or click to cycle AWP zoom. G is the utility key — it draws the smoke, and pressing it again swaps between the smoke and the flashbang (4 draws the flash directly). While you hold a throw, a tracer draws its arc — wall bounces included — to where it will land, or where the flashbang will pop. Both are thrown the same way; it pops about a second and a half after the throw and blinds anyone looking at it — you included — for up to five seconds, less the further it sits from the centre of their view and the further away it is. Left click throws short and right click throws long; hold either button to charge a longer, bouncier throw. Hold Tab for the scoreboard and press C to clear bullet holes. Esc pauses.</p>}
     </>
   );
 }

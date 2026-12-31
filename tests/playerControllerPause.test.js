@@ -31,6 +31,7 @@ function setup() {
   let clears = 0
   const shots = []
   const throws = []
+  const flashThrows = []
   const swings = []
   const equipment = []
   const controller = createPlayerController(canvas, camera, {
@@ -44,11 +45,12 @@ function setup() {
     onReload: undefined,
     canAim: () => true,
     onThrowSmoke: (long, power) => throws.push({ long, power }),
+    onThrowFlash: (long, power) => flashThrows.push({ long, power }),
     onClearDecals: () => { clears++ },
   })
   controller.setEnabled(true)
   return {
-    windowTarget, documentTarget, canvas, camera, controller, shots, throws, swings, equipment,
+    windowTarget, documentTarget, canvas, camera, controller, shots, throws, flashThrows, swings, equipment,
     get pauses() { return pauses },
     get clears() { return clears },
     cleanup() {
@@ -224,9 +226,9 @@ test('smoke throws on release and holding the button charges the throw', () => {
     emit(game.windowTarget, 'keydown', { code: 'KeyG', repeat: true })
     assert.equal(game.controller.weapon, 'smoke')
     emit(game.windowTarget, 'keydown', { code: 'KeyQ' })
-    assert.equal(game.controller.weapon, 'awp')
+    assert.equal(game.controller.weapon, 'rifle')
     emit(game.canvas, 'mousedown', { button: 0 })
-    assert.equal(game.shots.at(-1).weapon, 'awp')
+    assert.equal(game.shots.at(-1).weapon, 'rifle')
   } finally {
     game.cleanup()
   }
@@ -280,7 +282,83 @@ test('key 3 draws the knife, left click light-stabs and right click heavy-stabs'
     assert.equal(game.controller.weapon, 'rifle')
     emit(game.windowTarget, 'keydown', { code: 'Digit3' })
     emit(game.windowTarget, 'keydown', { code: 'KeyQ' })
+    assert.equal(game.controller.weapon, 'rifle')
+    emit(game.windowTarget, 'keydown', { code: 'KeyQ' })
+    assert.equal(game.controller.weapon, 'knife')
+  } finally {
+    game.cleanup()
+  }
+})
+
+test('Q toggles between the last two weapons held, including the flashbang', () => {
+  const game = setup()
+  try {
+    game.canvas.focus()
+    // Fresh pair: the two carried guns.
+    emit(game.windowTarget, 'keydown', { code: 'KeyQ' })
     assert.equal(game.controller.weapon, 'awp')
+    emit(game.windowTarget, 'keydown', { code: 'KeyQ' })
+    assert.equal(game.controller.weapon, 'rifle')
+    // Drawing the flash makes it one of the pair.
+    emit(game.windowTarget, 'keydown', { code: 'Digit4' })
+    assert.equal(game.controller.weapon, 'flash')
+    emit(game.windowTarget, 'keydown', { code: 'KeyQ' })
+    assert.equal(game.controller.weapon, 'rifle')
+    emit(game.windowTarget, 'keydown', { code: 'KeyQ' })
+    assert.equal(game.controller.weapon, 'flash')
+    // Throwing it returns to the rifle, and Q still remembers the flash.
+    emit(game.canvas, 'mousedown', { button: 0 })
+    emit(game.windowTarget, 'mouseup', { button: 0 })
+    assert.equal(game.controller.weapon, 'rifle')
+    emit(game.windowTarget, 'keydown', { code: 'KeyQ' })
+    assert.equal(game.controller.weapon, 'flash')
+  } finally {
+    game.cleanup()
+  }
+})
+
+test('key 4 draws the flashbang and clicks throw it like a smoke', () => {
+  const game = setup()
+  try {
+    game.canvas.focus()
+    emit(game.windowTarget, 'keydown', { code: 'Digit4' })
+    assert.equal(game.controller.weapon, 'flash')
+    assert.deepEqual(game.equipment.at(-1), { weapon: 'flash', scopeLevel: 0, aiming: false, secondary: 'awp' })
+    emit(game.canvas, 'mousedown', { button: 0 })
+    emit(game.windowTarget, 'mouseup', { button: 0 })
+    assert.deepEqual(game.flashThrows, [{ long: false, power: 0 }])
+    assert.deepEqual(game.throws, [])
+    // Throwing the flash hands the previous gun straight back.
+    assert.equal(game.controller.weapon, 'rifle')
+    assert.deepEqual(game.equipment.at(-1), { weapon: 'rifle', scopeLevel: 0, aiming: false, secondary: 'awp' })
+    emit(game.windowTarget, 'keydown', { code: 'Digit4' })
+    emit(game.canvas, 'mousedown', { button: 2 })
+    emit(game.windowTarget, 'mouseup', { button: 2 })
+    assert.deepEqual(game.flashThrows, [{ long: false, power: 0 }, { long: true, power: 0 }])
+    assert.equal(game.controller.weapon, 'rifle')
+    assert.equal(game.shots.length, 0)
+  } finally {
+    game.cleanup()
+  }
+})
+
+test('G cycles between smoke and flashbang and never lands on a gun', () => {
+  const game = setup()
+  try {
+    game.canvas.focus()
+    emit(game.windowTarget, 'keydown', { code: 'KeyG' })
+    assert.equal(game.controller.weapon, 'smoke')
+    emit(game.windowTarget, 'keydown', { code: 'KeyG' })
+    assert.equal(game.controller.weapon, 'flash')
+    emit(game.windowTarget, 'keydown', { code: 'KeyG' })
+    assert.equal(game.controller.weapon, 'smoke')
+    emit(game.windowTarget, 'keydown', { code: 'Digit3' })
+    assert.equal(game.controller.weapon, 'knife')
+    emit(game.windowTarget, 'keydown', { code: 'KeyG' })
+    assert.equal(game.controller.weapon, 'smoke')
+    // Q still remembers the knife from before the utility swap.
+    emit(game.windowTarget, 'keydown', { code: 'KeyQ' })
+    assert.equal(game.controller.weapon, 'knife')
   } finally {
     game.cleanup()
   }

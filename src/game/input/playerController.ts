@@ -20,7 +20,7 @@ const SMOKE_CHARGE_SECONDS = 1.25;
 
 const layout = layoutData as MapLayout;
 
-export type PlayerWeapon = WeaponId | "smoke" | "knife";
+export type PlayerWeapon = WeaponId | "smoke" | "knife" | "flash";
 
 export type PlayerWeaponChange = {
   weapon: PlayerWeapon;
@@ -42,6 +42,8 @@ export type PlayerControllerEvents = {
   onReload?: () => void;
   canAim?: () => boolean;
   onThrowSmoke?: (long: boolean, power: number) => void;
+  onThrowFlash?: (long: boolean, power: number) => void;
+  onChargeStart?: (item: "smoke" | "flash") => void;
   onClearDecals?: () => void;
 };
 
@@ -51,6 +53,7 @@ export type PlayerController = {
   sprinting: boolean;
   moving: boolean;
   smokeCharge: number;
+  throwState: { long: boolean; power: number } | null;
   weapon: PlayerWeapon;
   scopeLevel: number;
   zoom: number;
@@ -68,9 +71,22 @@ export type PlayerController = {
 };
 
 export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.PerspectiveCamera, events: PlayerControllerEvents = {}): PlayerController {
-  const { onPause, onInventory, onWeaponChange, onFire, onMelee, onReload, canAim = () => true, onThrowSmoke, onClearDecals } = events;
+  const { onPause, onInventory, onWeaponChange, onFire, onMelee, onReload, canAim = () => true, onThrowSmoke, onThrowFlash, onChargeStart, onClearDecals } = events;
   const physics = createPlayerPhysics(createCollisionWorld(layout));
-  const weapons = createWeaponState(onWeaponChange);
+  // Q is a last-weapon toggle: it swaps between the two most recently
+  // held weapons, whatever they are — guns, knife, smoke or flashbang.
+  // Every weapon change flows through emitWeaponChange, which keeps the
+  // pair current. The pair starts as the two carried guns.
+  let currentWeapon: PlayerWeapon = "rifle";
+  let lastWeapon: PlayerWeapon = "awp";
+  function emitWeaponChange(change: PlayerWeaponChange) {
+    if (change.weapon !== currentWeapon) {
+      lastWeapon = currentWeapon;
+      currentWeapon = change.weapon;
+    }
+    onWeaponChange?.(change);
+  }
+  const weapons = createWeaponState(emitWeaponChange);
   let sensitivity = DEFAULT_SENSITIVITY;
   let yaw = 0;
   let pitch = -0.045;
@@ -83,6 +99,7 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
   let sprayYaw = 0;
   let smokeEquipped = false;
   let knifeEquipped = false;
+  let flashEquipped = false;
   let meleeHeld: MeleeKind | null = null;
   let meleeTimer = 0;
   let sprinting = false;
@@ -119,12 +136,21 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
     onMelee?.(kind);
   }
 
-  function releaseSmokeThrow() {
+  // Smoke and flashbangs share the charged-throw input; whichever is in
+  // hand is the one that leaves it.
+  function releaseThrow() {
     if (!chargeState) return;
     const { long } = chargeState;
     const power = Math.min(1, chargeState.seconds / SMOKE_CHARGE_SECONDS);
     chargeState = null;
-    onThrowSmoke?.(long, power);
+    if (flashEquipped) {
+      onThrowFlash?.(long, power);
+      // The flash is a one-shot opener: once it leaves the hand, the gun
+      // that was underneath comes straight back up so the player can
+      // shoot into the blind.
+      flashEquipped = false;
+      emitWeaponChange({ weapon: weapons.weapon, scopeLevel: 0, aiming: weapons.aiming, secondary: weapons.secondary });
+    } else onThrowSmoke?.(long, power);
   }
 
   function clearInput() {
@@ -147,10 +173,33 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
     onSwitchWeapon() {
       fireControl.release();
       chargeState = null;
+      meleeHeld = null;
+      const target = lastWeapon;
+      const targetIsGun = target === "rifle" || target === "awp" || target === "aug";
+      // No distinct last weapon, or it names a gun that is no longer
+      // carried: fall back to the plain primary/secondary toggle.
+      if (target === currentWeapon || (targetIsGun && target !== "rifle" && target !== weapons.secondary)) {
+        smokeEquipped = false;
+        knifeEquipped = false;
+        flashEquipped = false;
+        weapons.switchWeapon();
+        return;
+      }
+      if (target === "smoke" || target === "knife" || target === "flash") {
+        weapons.resetAim();
+        smokeEquipped = target === "smoke";
+        knifeEquipped = target === "knife";
+        flashEquipped = target === "flash";
+        emitWeaponChange({ weapon: target, scopeLevel: 0, aiming: false, secondary: weapons.secondary });
+        return;
+      }
+      const wasEquipment = smokeEquipped || knifeEquipped || flashEquipped;
+      const before = weapons.weapon;
       smokeEquipped = false;
       knifeEquipped = false;
-      meleeHeld = null;
-      weapons.switchWeapon();
+      flashEquipped = false;
+      weapons.selectWeapon(target);
+      if (wasEquipment && before === target) emitWeaponChange({ weapon: target, scopeLevel: 0, aiming: weapons.aiming, secondary: weapons.secondary });
     },
     onToggleSmoke() {
       fireControl.release();
@@ -158,8 +207,13 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
       weapons.resetAim();
       knifeEquipped = false;
       meleeHeld = null;
-      smokeEquipped = !smokeEquipped;
-      onWeaponChange?.({ weapon: smokeEquipped ? "smoke" : weapons.weapon, scopeLevel: 0, aiming: false, secondary: weapons.secondary });
+      // G is the utility key: it cycles between the two throwables and
+      // never lands on a gun. From anywhere else it draws the smoke
+      // first, then alternates smoke and flashbang.
+      const next = smokeEquipped ? "flash" : "smoke";
+      smokeEquipped = next === "smoke";
+      flashEquipped = next === "flash";
+      emitWeaponChange({ weapon: next, scopeLevel: 0, aiming: false, secondary: weapons.secondary });
     },
     onSelectWeapon(slot) {
       fireControl.release();
@@ -168,32 +222,46 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
         if (smokeEquipped) return;
         weapons.resetAim();
         smokeEquipped = true;
-        onWeaponChange?.({ weapon: "smoke", scopeLevel: 0, aiming: false, secondary: weapons.secondary });
+        flashEquipped = false;
+        emitWeaponChange({ weapon: "smoke", scopeLevel: 0, aiming: false, secondary: weapons.secondary });
+        return;
+      }
+      if (slot === "flash") {
+        if (flashEquipped) return;
+        weapons.resetAim();
+        smokeEquipped = false;
+        knifeEquipped = false;
+        meleeHeld = null;
+        flashEquipped = true;
+        emitWeaponChange({ weapon: "flash", scopeLevel: 0, aiming: false, secondary: weapons.secondary });
         return;
       }
       if (slot === "knife") {
         if (knifeEquipped) return;
         weapons.resetAim();
         smokeEquipped = false;
+        flashEquipped = false;
         knifeEquipped = true;
-        onWeaponChange?.({ weapon: "knife", scopeLevel: 0, aiming: false, secondary: weapons.secondary });
+        emitWeaponChange({ weapon: "knife", scopeLevel: 0, aiming: false, secondary: weapons.secondary });
         return;
       }
       // Key 2 draws whatever the secondary slot currently holds.
       const target = slot === "secondary" ? weapons.secondary : slot;
       const wasSmoke = smokeEquipped;
       const wasKnife = knifeEquipped;
+      const wasFlash = flashEquipped;
       const before = weapons.weapon;
       smokeEquipped = false;
       knifeEquipped = false;
+      flashEquipped = false;
       meleeHeld = null;
       weapons.selectWeapon(target);
-      // Leaving smoke or the knife for the gun already underneath changes
-      // nothing in the weapon state, so report the change from here.
-      if ((wasSmoke || wasKnife) && before === target) onWeaponChange?.({ weapon: target, scopeLevel: 0, aiming: weapons.aiming, secondary: weapons.secondary });
+      // Leaving a throwable or the knife for the gun already underneath
+      // changes nothing in the weapon state, so report it from here.
+      if ((wasSmoke || wasKnife || wasFlash) && before === target) emitWeaponChange({ weapon: target, scopeLevel: 0, aiming: weapons.aiming, secondary: weapons.secondary });
     },
     onReload() {
-      if (!smokeEquipped && !knifeEquipped) onReload?.();
+      if (!smokeEquipped && !knifeEquipped && !flashEquipped) onReload?.();
     },
     onClearDecals() {
       onClearDecals?.();
@@ -202,13 +270,16 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
       if (knifeEquipped) {
         meleeHeld = "light";
         swing("light");
-      } else if (smokeEquipped) {
-        if (!chargeState) chargeState = { long: false, seconds: 0 };
+      } else if (smokeEquipped || flashEquipped) {
+        if (!chargeState) {
+          chargeState = { long: false, seconds: 0 };
+          onChargeStart?.(flashEquipped ? "flash" : "smoke");
+        }
       } else fireControl.press(currentShot);
     },
     onPrimaryUp() {
       if (meleeHeld === "light") meleeHeld = null;
-      if (chargeState && !chargeState.long) releaseSmokeThrow();
+      if (chargeState && !chargeState.long) releaseThrow();
       fireControl.release();
     },
     onSecondaryDown() {
@@ -217,8 +288,11 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
         swing("heavy");
         return;
       }
-      if (smokeEquipped) {
-        if (input.isActive() && !chargeState) chargeState = { long: true, seconds: 0 };
+      if (smokeEquipped || flashEquipped) {
+        if (input.isActive() && !chargeState) {
+          chargeState = { long: true, seconds: 0 };
+          onChargeStart?.(flashEquipped ? "flash" : "smoke");
+        }
         return;
       }
       if (!canAim()) return;
@@ -227,7 +301,7 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
     },
     onSecondaryUp() {
       if (meleeHeld === "heavy") meleeHeld = null;
-      if (chargeState?.long) releaseSmokeThrow();
+      if (chargeState?.long) releaseThrow();
       weapons.secondaryUp();
     },
     onInputCleared: releaseInput,
@@ -244,7 +318,8 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
     get sprinting() { return sprinting; },
     get moving() { return moving; },
     get smokeCharge() { return chargeState ? Math.min(1, chargeState.seconds / SMOKE_CHARGE_SECONDS) : 0; },
-    get weapon() { return smokeEquipped ? "smoke" : knifeEquipped ? "knife" : weapons.weapon; },
+    get throwState() { return chargeState ? { long: chargeState.long, power: Math.min(1, chargeState.seconds / SMOKE_CHARGE_SECONDS) } : null; },
+    get weapon() { return smokeEquipped ? "smoke" : flashEquipped ? "flash" : knifeEquipped ? "knife" : weapons.weapon; },
     get scopeLevel() { return weapons.scopeLevel; },
     get zoom() { return weapons.zoom; },
     resetAim() { weapons.resetAim(); },
@@ -252,6 +327,7 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
       fireControl.release();
       chargeState = null;
       smokeEquipped = false;
+      flashEquipped = false;
       weapons.setSecondary(next);
     },
     respawn() {
@@ -264,11 +340,12 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
       pitch = -0.045;
       recoilPitch = recoilYaw = sprayPitch = sprayYaw = 0;
       weapons.resetAim();
-      if (smokeEquipped || knifeEquipped) {
+      if (smokeEquipped || knifeEquipped || flashEquipped) {
         smokeEquipped = false;
         knifeEquipped = false;
+        flashEquipped = false;
         meleeHeld = null;
-        onWeaponChange?.({ weapon: weapons.weapon, scopeLevel: 0, aiming: false, secondary: weapons.secondary });
+        emitWeaponChange({ weapon: weapons.weapon, scopeLevel: 0, aiming: false, secondary: weapons.secondary });
       }
       syncCamera();
       syncRotation();

@@ -7,6 +7,7 @@ import type { NpcBehavior, NpcTuning } from "../simulation/npcBehavior.ts";
 import type { Navigation, NavVertex, RouteStep } from "../simulation/navigation.ts";
 import type { WeaponId } from "../simulation/weaponState.ts";
 import { behindTarget, inMeleeArc, MELEE_DAMAGE } from "../simulation/melee.ts";
+import { blindDuration } from "../simulation/flashSimulation.ts";
 import type { MeleeKind } from "../simulation/melee.ts";
 import { poseArm } from "../viewmodel/playerBody.ts";
 import { loadNpcModel, makeShadowTexture, MODEL_VARIANTS, VARIANTS, VARIANT_TINTS } from "./npcAssets.ts";
@@ -55,6 +56,7 @@ export type Npc = {
   flash: THREE.Mesh;
   flashTime: number;
   tagged?: number;
+  blinded?: number;
   volumes: THREE.Object3D[];
   shadow: THREE.Mesh;
   behavior: NpcBehavior;
@@ -83,6 +85,7 @@ export type NpcManager = {
   update: (dt: number, player: NpcPlayerPosition) => void;
   hitTest: (camera: THREE.Camera, maxDistance?: number, ndc?: THREE.Vector2) => NpcHit | null;
   applyHit: (hit: NpcHit | null | undefined, weapon?: WeaponId) => boolean;
+  applyFlash: (point: THREE.Vector3) => void;
   meleeTest: (camera: THREE.Camera, range: number) => NpcHit | null;
   applyMelee: (hit: NpcHit | null | undefined, kind: MeleeKind, attacker?: THREE.Vector3) => boolean;
   aliveStates: () => Partial<Record<NpcVariant, boolean>>;
@@ -288,6 +291,14 @@ export function createNpcManager(scene: THREE.Scene, navigation: Navigation, bas
       }
     }
   }
+  // A blinded bot throws its right arm up over its eyes.
+  function coverEyes(npc: Npc) {
+    const upper = npc.joints.UpperArmR;
+    const fore = npc.joints.ForearmR;
+    if (upper) upper.joint.quaternion.copy(upper.rest).multiply(bend.setFromAxisAngle(localX, -2.0));
+    if (fore) fore.joint.quaternion.copy(fore.rest).multiply(bend.setFromAxisAngle(localX, -2.35));
+    npc.handsPosed = false;
+  }
   function poseHands(npc: Npc) {
     if (!propModel || npc.handsPosed) return;
     npc.root.updateMatrixWorld(true);
@@ -323,7 +334,13 @@ export function createNpcManager(scene: THREE.Scene, navigation: Navigation, bas
     const distance = Math.hypot(player.x - position.x, player.z - position.z);
     const npcEye = { x: position.x, y: position.y + 1.55, z: position.z };
     const playerEye = { x: player.x, y: (player.y ?? 0) + 1.55, z: player.z };
-    const visible = distance <= NPC_TUNING.range &&
+    // Blindness ticks down everywhere, not just on patrol: while it lasts
+    // the bot cannot see the player, so it drops out of the fight.
+    const wasBlinded = (npc.blinded ?? 0) > 0;
+    npc.blinded = Math.max(0, (npc.blinded ?? 0) - dt);
+    const blinded = npc.blinded > 0;
+    if (wasBlinded && !blinded) poseHands(npc);
+    const visible = !blinded && distance <= NPC_TUNING.range &&
       navigation.visibleBetween?.(npcEye, playerEye) === true && !isObscured(npcEye, playerEye);
     const encounter = npc.behavior.update(dt, {
       x: position.x, z: position.z, yaw: npc.root.rotation.y
@@ -337,6 +354,7 @@ export function createNpcManager(scene: THREE.Scene, navigation: Navigation, bas
       npc.node = navigation.nearest(position.x, position.z);
       animate(npc, false, dt, 0);
       poseHands(npc);
+      if (blinded) coverEyes(npc);
       if (encounter.fire) {
         npc.flashTime = 0.09;
         if (encounter.hit) onPlayerDamage?.(tuning.damage, npc);
@@ -349,6 +367,16 @@ export function createNpcManager(scene: THREE.Scene, navigation: Navigation, bas
       return;
     }
     npc.flash.visible = false;
+    if (blinded) {
+      // A blinded bot stops where it stands and covers its eyes.
+      npc.segment = null;
+      npc.path = [];
+      animate(npc, false, dt, 0);
+      coverEyes(npc);
+      npc.shadow.position.set(position.x, 0.025, position.z);
+      npc.root.updateMatrixWorld(true);
+      return;
+    }
     if (!npc.segment && !npc.path.length) nextRoute(npc);
     if (!npc.segment && npc.path.length) {
       const next = npc.path.shift();
@@ -416,6 +444,16 @@ export function createNpcManager(scene: THREE.Scene, navigation: Navigation, bas
         }
       }
       return closest;
+    },
+    applyFlash(point) {
+      for (const npc of npcs) {
+        if (!npc.active || !npc.loaded || !npc.health.alive) continue;
+        const eye = { x: npc.root.position.x, y: npc.root.position.y + 1.55, z: npc.root.position.z };
+        if (navigation.visibleBetween?.(eye, point) !== true || isObscured(eye, point)) continue;
+        const facing = { x: Math.sin(npc.root.rotation.y), y: 0, z: Math.cos(npc.root.rotation.y) };
+        const duration = blindDuration(eye, facing, point);
+        if (duration > (npc.blinded ?? 0)) npc.blinded = duration;
+      }
     },
     applyHit(hit, weapon) {
       if (!hit?.npc.health.apply(hit.zone, weapon)) return false;

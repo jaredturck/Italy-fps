@@ -9,6 +9,7 @@ import type { MuzzleFlash } from "./muzzleFlash.ts";
 import { reloadPose } from "./reloadPose.ts";
 import { createAugModel, AUG_SCOPE_HEIGHT, AUG_OCULAR_X } from "./augModel.ts";
 import { createKnifeModel } from "./knifeModel.ts";
+import { createFlashbangModel } from "./flashModel.ts";
 import type { MeleeKind } from "../simulation/melee.ts";
 
 // How far behind the AUG's eyepiece the eye sits at full aim. Kept short
@@ -31,7 +32,7 @@ export type ViewModelUrls = {
 export type ViewModelPlayerState = {
   aiming: boolean;
   sprinting: boolean;
-  weapon: WeaponId | "smoke" | "knife";
+  weapon: WeaponId | "smoke" | "knife" | "flash";
   scopeLevel: number;
   smokeCharge?: number;
 };
@@ -59,11 +60,13 @@ export function createViewModel(urls: ViewModelUrls, fov: number): ViewModel {
   const smokePivot = new THREE.Group();
   const augPivot = new THREE.Group();
   const knifePivot = new THREE.Group();
+  const flashPivot = new THREE.Group();
   awpPivot.visible = false;
   smokePivot.visible = false;
   augPivot.visible = false;
   knifePivot.visible = false;
-  scene.add(pivot, awpPivot, smokePivot, augPivot, knifePivot);
+  flashPivot.visible = false;
+  scene.add(pivot, awpPivot, smokePivot, augPivot, knifePivot, flashPivot);
   scene.add(new THREE.HemisphereLight(0xfff2e1, 0xb8c8d9, 2.3));
   const key = new THREE.DirectionalLight(0xffe4c4, 3);
   key.position.set(-2, 4, 3);
@@ -85,7 +88,7 @@ export function createViewModel(urls: ViewModelUrls, fov: number): ViewModel {
   const flashTexture = createFlashTexture();
   const flashes: Partial<Record<WeaponId, MuzzleFlash>> = {};
   const magazines: Partial<Record<WeaponId, THREE.Object3D | undefined>> = {};
-  const props: Partial<Record<WeaponId | "smoke" | "knife", THREE.Group>> = {};
+  const props: Partial<Record<WeaponId | "smoke" | "knife" | "flash", THREE.Group>> = {};
   let aspect = 1;
   let model: THREE.Group | undefined;
   const models: THREE.Group[] = [];
@@ -152,6 +155,12 @@ export function createViewModel(urls: ViewModelUrls, fov: number): ViewModel {
   knifePivot.add(knifeModel);
   props.knife = knifeModel;
   models.push(knifeModel);
+  // The flashbang has its own procedural model and rides the smoke's
+  // pivot transform, so it bobs, winds back on a charge and throws with
+  // exactly the smoke's motion.
+  const flashModel = createFlashbangModel();
+  flashPivot.add(flashModel);
+  models.push(flashModel);
   let swingTime = 1;
   let swingKind: MeleeKind = "light";
 
@@ -192,6 +201,7 @@ export function createViewModel(urls: ViewModelUrls, fov: number): ViewModel {
     knifePivot.visible = player.weapon === "knife";
     awpPivot.visible = player.weapon === "awp" && player.scopeLevel === 0;
     smokePivot.visible = player.weapon === "smoke";
+    flashPivot.visible = player.weapon === "flash";
     throwTime = Math.min(1, throwTime + Math.max(0, Math.min(delta, 0.1)) / 0.65);
     const throwOffset = Math.sin(throwTime * Math.PI) * (1 - throwTime);
     // The smoke rests in its own spot with its own bob. Adding frame.x/frame.y
@@ -204,6 +214,8 @@ export function createViewModel(urls: ViewModelUrls, fov: number): ViewModel {
     const smokeCharge = player.smokeCharge ?? 0;
     smokePivot.position.set(Math.min(0.25, aspect * 0.22) + smokeBob.x * smokeBobScale, -0.26 + smokeBob.y * smokeBobScale + throwOffset * 0.19 - smokeCharge * 0.05, -0.55 - throwOffset * 0.20 + smokeCharge * 0.07);
     smokePivot.rotation.set(-0.22 - throwOffset * 0.8 - smokeCharge * 0.35, -0.35, -0.12 + smokeBob.roll * smokeBobScale);
+    flashPivot.position.copy(smokePivot.position);
+    flashPivot.rotation.copy(smokePivot.rotation);
     const bob = awpMotion.update(distance, grounded, delta);
     const air = awpAir.update(grounded, verticalSpeed, delta);
     const sprint = frame.sprint;
@@ -217,17 +229,18 @@ export function createViewModel(urls: ViewModelUrls, fov: number): ViewModel {
       magazine.position.set(0, -3.5 * travel, 0.25 * travel);
     }
     const prop = props[player.weapon];
-    let contacts: ViewModelContacts | null = prop && player.weapon !== "smoke" ? viewModelContacts(prop, player.weapon, reload.travel) : null;
-    if (smokePivot.visible) {
-      const smokeContacts = {} as ViewModelContacts;
+    let contacts: ViewModelContacts | null = prop && player.weapon !== "smoke" && player.weapon !== "flash" ? viewModelContacts(prop, player.weapon, reload.travel) : null;
+    const throwablePivot = smokePivot.visible ? smokePivot : flashPivot.visible ? flashPivot : null;
+    if (throwablePivot) {
+      const throwableContacts = {} as ViewModelContacts;
       for (const side of ["L", "R"] as const) {
         const left = side === "L";
-        smokeContacts[side] = {
-          wrist: smokePivot.position.clone().add(new THREE.Vector3(left ? -0.08 : 0.015, left ? -0.075 : -0.055, 0.035)),
+        throwableContacts[side] = {
+          wrist: throwablePivot.position.clone().add(new THREE.Vector3(left ? -0.08 : 0.015, left ? -0.075 : -0.055, 0.035)),
           direction: new THREE.Vector3(left ? 0.3 : -0.15, 0.25, -1).normalize()
         };
       }
-      contacts = smokeContacts;
+      contacts = throwableContacts;
     }
     body.update({ pitch, aim: player.weapon === "aug" ? augFrame.aim : frame.aim, weapon: player.weapon, scoped: player.scopeLevel > 0, reloadTravel: reload.travel, recoil: recoil.pitch, distance, grounded, delta, contacts });
     for (const flash of Object.values(flashes)) flash?.update(delta);
