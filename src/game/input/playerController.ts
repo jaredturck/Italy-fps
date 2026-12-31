@@ -38,6 +38,7 @@ export type PlayerControllerEvents = {
 export type PlayerController = {
   state: PlayerState;
   aiming: boolean;
+  sprinting: boolean;
   weapon: PlayerWeapon;
   scopeLevel: number;
   zoom: number;
@@ -68,6 +69,7 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
   let sprayPitch = 0;
   let sprayYaw = 0;
   let smokeEquipped = false;
+  let sprinting = false;
   const fireControl = createFireControl((shot) => onFire?.(shot as PlayerShot));
   const currentShot = (): PlayerShot => ({ weapon: weapons.weapon, aimed: weapons.aiming || weapons.scopeLevel > 0 });
 
@@ -151,6 +153,7 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
   return {
     state: physics.state,
     get aiming() { return weapons.aiming; },
+    get sprinting() { return sprinting; },
     get weapon() { return smokeEquipped ? "smoke" : weapons.weapon; },
     get scopeLevel() { return weapons.scopeLevel; },
     get zoom() { return weapons.zoom; },
@@ -199,11 +202,14 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
     capturePointer: input.capturePointer,
     setSensitivity(value) { sensitivity = normalizeSensitivity(value); },
     update(delta) {
-      if (!enabled) return 0;
+      if (!enabled) { sprinting = false; return 0; }
       fireControl.update(delta);
       if (input.consumeJumpPressed()) jumpQueued = true;
       input.consumeLookDelta();
       const keys = input.snapshot.keys;
+      sprinting = physics.state.grounded && (keys.has("ShiftLeft") || keys.has("ShiftRight")) &&
+        (keys.has("KeyW") || keys.has("KeyA") || keys.has("KeyS") || keys.has("KeyD") ||
+          keys.has("ArrowUp") || keys.has("ArrowDown") || keys.has("ArrowLeft") || keys.has("ArrowRight"));
       const startX = physics.state.x;
       const startZ = physics.state.z;
       accumulator += Math.max(0, Math.min(delta, 0.1));
@@ -213,7 +219,7 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
           side: Number(keys.has("KeyD") || keys.has("ArrowRight")) - Number(keys.has("KeyA") || keys.has("ArrowLeft")),
           yaw,
           jump: jumpQueued,
-          walk: keys.has("ShiftLeft") || keys.has("ShiftRight")
+          sprint: keys.has("ShiftLeft") || keys.has("ShiftRight")
         });
         jumpQueued = false;
         accumulator -= STEP;

@@ -6,7 +6,7 @@ export type PlayerSettings = {
   height: number;
   eyeHeight: number;
   speed: number;
-  walkSpeed: number;
+  sprintSpeed: number;
   gravity: number;
   jumpSpeed: number;
 };
@@ -16,7 +16,7 @@ export const PLAYER: PlayerSettings = Object.freeze({
   height: 1.75,
   eyeHeight: 1.62,
   speed: 4.2,
-  walkSpeed: 2.1,
+  sprintSpeed: 7.0,
   gravity: 18,
   jumpSpeed: 6.2
 });
@@ -34,7 +34,7 @@ export type PlayerStepInput = {
   side?: number;
   yaw?: number;
   jump?: boolean;
-  walk?: boolean;
+  sprint?: boolean;
 };
 
 export type PlayerPhysics = {
@@ -51,11 +51,11 @@ export function createPlayerPhysics(world: CollisionWorld, settings: PlayerSetti
     grounded: true
   };
 
-  function step(dt: number, { forward = 0, side = 0, yaw = 0, jump = false, walk = false }: PlayerStepInput = {}): PlayerState {
+  function step(dt: number, { forward = 0, side = 0, yaw = 0, jump = false, sprint = false }: PlayerStepInput = {}): PlayerState {
     // Normalize diagonal input so it does not increase walking speed.
     const length = Math.hypot(forward, side);
     if (length > 0) {
-      const distance = (walk ? settings.walkSpeed : settings.speed) * dt / Math.max(1, length);
+      const distance = (sprint ? settings.sprintSpeed : settings.speed) * dt / Math.max(1, length);
       const dx = (side * Math.cos(yaw) - forward * Math.sin(yaw)) * distance;
       const dz = (-side * Math.sin(yaw) - forward * Math.cos(yaw)) * distance;
       // Resolve axes independently to slide along walls and other objects.
