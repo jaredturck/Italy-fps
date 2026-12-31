@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import DefeatOverlay from "./DefeatOverlay";
 import Hud from "./Hud";
+import Scoreboard from "./Scoreboard";
+import type { ScoreRow } from "../game/simulation/scoreState";
 import PauseMenu from "./PauseMenu";
 import type { HudHit } from "./Hud";
 import { SCOPE_ZOOMS, scopeFov } from "../game/simulation/weaponState";
@@ -17,6 +19,7 @@ type HudState = {
   health: number;
   damageCount: number;
   hit: HudHit;
+  score: ScoreRow[];
   error: string;
 };
 
@@ -28,6 +31,7 @@ const INITIAL_HUD_STATE: HudState = {
   health: 100,
   damageCount: 0,
   hit: { count: 0, eliminated: false },
+  score: [],
   error: ""
 };
 
@@ -44,6 +48,28 @@ export default function GameCanvas() {
   const [sensitivity, setSensitivity] = useState(() => readSettings(getStorage()).sensitivity);
   const sensitivityRef = useRef(sensitivity);
   const [hud, setHud] = useState<HudState>(INITIAL_HUD_STATE);
+  const [showScoreboard, setShowScoreboard] = useState(false);
+
+  useEffect(() => {
+    function keydown(event: KeyboardEvent) {
+      if (event.code === "Tab") {
+        event.preventDefault();
+        setShowScoreboard(true);
+      }
+    }
+    function keyup(event: KeyboardEvent) {
+      if (event.code === "Tab") setShowScoreboard(false);
+    }
+    function blur() { setShowScoreboard(false); }
+    window.addEventListener("keydown", keydown);
+    window.addEventListener("keyup", keyup);
+    window.addEventListener("blur", blur);
+    return () => {
+      window.removeEventListener("keydown", keydown);
+      window.removeEventListener("keyup", keyup);
+      window.removeEventListener("blur", blur);
+    };
+  }, []);
 
   useEffect(() => {
     let game: GameHandle | undefined;
@@ -76,6 +102,9 @@ export default function GameCanvas() {
           },
           onHit(value) {
             if (!cancelled) setHud((current) => ({ ...current, hit: { eliminated: value.eliminated, count: current.hit.count + 1 } }));
+          },
+          onScoreChange(rows) {
+            if (!cancelled) setHud((current) => ({ ...current, score: rows }));
           }
         });
         gameRef.current = game;
@@ -109,12 +138,13 @@ export default function GameCanvas() {
       <div className={`${CONTENT_WIDTH} relative`}>
         <canvas ref={canvasRef} className={`block w-full bg-[#e2efec] rounded-[10px] shadow-[0_0_0_1px_#d4d9ce,0_8px_24px_#26342c12] cursor-grab [touch-action:none] active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-green focus-visible:[outline-offset:-2px] ${CANVAS_HEIGHTS}`} tabIndex={hud.isPaused ? -1 : 0} aria-label="Game map. Use WASD to move, G to equip smoke, R to reload, and Escape to pause." />
         <Hud isPaused={hud.isPaused} weapon={hud.weapon} ammo={hud.ammo} health={hud.health} damageCount={hud.damageCount} hit={hud.hit} scopedShot={hud.scopedShot} zoom={zoom} fov={scopeFov(zoom)} />
+        {showScoreboard && !hud.isPaused && <Scoreboard rows={hud.score} />}
         {hud.health === 0 && <DefeatOverlay onRespawn={() => gameRef.current?.respawnPlayer()} />}
         {hud.isPaused && <PauseMenu sensitivity={sensitivity} onSensitivityChange={changeSensitivity} onResume={() => gameRef.current?.resume()} />}
       </div>
       {hud.error
         ? <p className={`${CONTENT_WIDTH} mt-[10px] text-muted text-[13px] leading-[1.5]`} role="status">{hud.error}</p>
-        : <p className={`${CONTENT_WIDTH} mt-[10px] text-muted text-[13px] leading-[1.5]`}>Click to capture the mouse. Tap left click for one shot or hold it to fire the rifle continuously. Move with WASD or arrows, hold Shift to walk, and jump with Space. R reloads and Q switches weapons. Hold right mouse to aim with the AK-47 or click to cycle AWP zoom. G equips smoke. Left click throws short and right click throws long. Esc pauses.</p>}
+        : <p className={`${CONTENT_WIDTH} mt-[10px] text-muted text-[13px] leading-[1.5]`}>Click to capture the mouse. Tap left click for one shot or hold it to fire the rifle continuously. Move with WASD or arrows, hold Shift to walk, and jump with Space. R reloads and Q switches weapons. Hold right mouse to aim with the AK-47 or click to cycle AWP zoom. G equips smoke. Left click throws short and right click throws long; hold either button to charge a longer, bouncier throw. Hold Tab for the scoreboard and press C to clear bullet holes. Esc pauses.</p>}
     </>
   );
 }

@@ -14,7 +14,10 @@ import { createImpactDecals } from "./impactDecals.ts";
 import { createNavigation } from "../simulation/navigation.ts";
 import type { NavMesh, NavigationPoint } from "../simulation/navigation.ts";
 import { createNpcManager } from "./npcManager.ts";
-import type { NpcManager } from "./npcManager.ts";
+import type { Npc, NpcManager } from "./npcManager.ts";
+import { VARIANTS } from "./npcAssets.ts";
+import { createScoreState } from "../simulation/scoreState.ts";
+import type { ScoreRow } from "../simulation/scoreState.ts";
 import { createHealth } from "../simulation/health.ts";
 import { createMediterraneanSky } from "./mediterraneanSky.ts";
 import navmeshData from "../data/navmesh.json";
@@ -40,6 +43,7 @@ export type GameEvents = {
   onHealthChange?: (health: number) => void;
   onDamage?: () => void;
   onHit?: (hit: GameHit) => void;
+  onScoreChange?: (rows: ScoreRow[]) => void;
 };
 
 export type GameHandle = {
@@ -58,7 +62,7 @@ const navmesh = navmeshData as NavMesh;
 const layout = layoutData as MapLayout;
 
 export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = {}): GameHandle {
-  const { onPauseChange, onWeaponChange, onScopedShot, onAmmoChange, onHealthChange, onHit, onDamage } = events;
+  const { onPauseChange, onWeaponChange, onScopedShot, onAmmoChange, onHealthChange, onHit, onDamage, onScoreChange } = events;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#f3d9b3");
   const sky = createMediterraneanSky(scene);
@@ -90,6 +94,10 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
   const spray = createSprayMotion();
   const ammo = createAmmoState();
   const health = createHealth();
+  const score = createScoreState([
+    { id: "player", name: "You", player: true },
+    ...VARIANTS.map((variant) => ({ id: variant, name: variant.charAt(0).toUpperCase() + variant.slice(1), player: false }))
+  ]);
   const navigation = createNavigation(navmesh, layout);
   const smoke = createSmokeSimulation(layout);
   const smokeVisuals = createSmokeRenderer(scene, smoke, `${import.meta.env.BASE_URL}models/smoke-prop.glb`);
@@ -104,7 +112,8 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
     onFire: fire,
     onReload: beginReload,
     canAim: () => !ammo.reloading,
-    onThrowSmoke: throwSmoke
+    onThrowSmoke: throwSmoke,
+    onClearDecals: () => impacts.clear()
   });
   const viewModel = createViewModel({
     body: `${import.meta.env.BASE_URL}models/characters/player.glb`,
@@ -115,6 +124,8 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
   let disposed = false;
   let model: THREE.Group | undefined;
   function notifyAmmo() { onAmmoChange?.({ ...ammo.snapshot(selectedWeapon), reserve: ammo.reserveRounds(selectedWeapon) }); }
+  function notifyScore() { onScoreChange?.(score.snapshot()); }
+  notifyScore();
   function weaponChanged(state: PlayerWeaponChange) {
     if (state.weapon === "smoke") {
       ammo.cancelReload();
@@ -139,10 +150,10 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
     }
     onWeaponChange?.(state);
   }
-  function throwSmoke(long: boolean) {
+  function throwSmoke(long: boolean, power = 0) {
     if (paused || !health.alive || !mapLoaded) return;
     const direction = camera.getWorldDirection(new THREE.Vector3());
-    smoke.throw(camera.position, direction, long);
+    smoke.throw(camera.position, direction, long, power);
     viewModel.throwSmoke();
   }
   function beginReload() {
@@ -164,7 +175,12 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
     const surface = impacts.trace(camera, ndc);
     const hit = npcs?.hitTest(camera, surface?.distance ?? camera.far, ndc ? new THREE.Vector2(ndc.x, ndc.y) : undefined);
     if (hit) {
-      if (npcs?.applyHit(hit, weapon)) onHit?.({ eliminated: !hit.npc.health.alive });
+      if (npcs?.applyHit(hit, weapon)) {
+        score.recordHit("player", hit.zone);
+        if (!hit.npc.health.alive) score.recordKill("player", hit.npc.variant);
+        notifyScore();
+        onHit?.({ eliminated: !hit.npc.health.alive });
+      }
     } else impacts.mark(camera, surface);
     const settle = recoil.fire(weapon, aimed);
     if (weapon !== "rifle") player.addAimOffset(settle.pitch, settle.yaw);
@@ -175,8 +191,14 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
     return true;
   }
 
-  function applyPlayerDamage(amount: number) {
+  function applyPlayerDamage(amount: number, attacker?: Npc) {
     if (paused || !health.applyDamage(amount)) return;
+    if (attacker) {
+      // Bot shots carry no hit zone, so they score as body hits.
+      score.recordHit(attacker.variant, "body");
+      if (!health.alive) score.recordKill(attacker.variant, "player");
+      notifyScore();
+    }
     onHealthChange?.(health.value);
     onDamage?.();
     if (!health.alive) {

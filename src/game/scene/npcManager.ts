@@ -34,7 +34,7 @@ export type NpcManagerOptions = {
   random?: () => number;
   propUrl?: string;
   onPlayerHit?: (amount: number) => void;
-  onPlayerDamage?: (amount: number) => void;
+  onPlayerDamage?: (amount: number, npc: Npc) => void;
   onAmmoPickup?: () => boolean;
   isObscured?: (a: NpcEyePoint, b: NpcEyePoint) => boolean;
 };
@@ -319,7 +319,7 @@ export function createNpcManager(scene: THREE.Scene, navigation: Navigation, bas
       poseHands(npc);
       if (encounter.fire) {
         npc.flashTime = 0.09;
-        if (encounter.hit) onPlayerDamage?.(NPC_TUNING.damage);
+        if (encounter.hit) onPlayerDamage?.(NPC_TUNING.damage, npc);
       }
       npc.flash.visible = npc.flashTime > 0;
       if (npc.flash.visible) npc.flash.scale.setScalar(0.10 * npc.flashTime / 0.09);
