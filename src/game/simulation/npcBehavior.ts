@@ -7,6 +7,7 @@ export type NpcTuning = {
   searchSeconds: number;
   shotInterval: number;
   damage: number;
+  accuracyScale: number;
 };
 
 export const NPC_TUNING: NpcTuning = Object.freeze({
@@ -16,8 +17,29 @@ export const NPC_TUNING: NpcTuning = Object.freeze({
   turnRate: 3.2,
   searchSeconds: 3.5,
   shotInterval: 0.65,
-  damage: 12
+  damage: 12,
+  accuracyScale: 1
 });
+
+const clampLevel = (x: number): number => Math.max(0, Math.min(1, x));
+
+// Bot difficulty from the settings slider: 0 is easiest, 1 hardest, and
+// 0.5 reproduces NPC_TUNING exactly — the current game is the medium.
+// Easier bots react slower, turn slower, shoot less often, hit less and
+// hurt less; harder bots do the opposite on every axis.
+export function tuningForDifficulty(level: number): NpcTuning {
+  const t = clampLevel(level);
+  return {
+    range: NPC_TUNING.range,
+    viewHalfAngle: NPC_TUNING.viewHalfAngle,
+    reaction: NPC_TUNING.reaction * (1.5 - t),
+    turnRate: NPC_TUNING.turnRate * (0.7 + 0.6 * t),
+    searchSeconds: NPC_TUNING.searchSeconds,
+    shotInterval: NPC_TUNING.shotInterval * (1.4 - 0.8 * t),
+    damage: Math.round(NPC_TUNING.damage * (0.5 + t)),
+    accuracyScale: 0.45 + 1.1 * t
+  };
+}
 
 export type NpcMode = "patrol" | "engage" | "search";
 
@@ -96,15 +118,20 @@ export function createNpcBehavior(random: () => number = Math.random, tuning: Np
       let nextYaw = yaw;
       if (mode !== "patrol") {
         const target = lastBearing + (mode === "search" ? Math.sin(searchTime * 3) * 0.65 : 0);
-        nextYaw += clamp(angleDifference(target, yaw), -tuning.turnRate * dt, tuning.turnRate * dt);
+        // Tracking a target is harder the closer it gets: at range the bot
+        // turns at full rate, but up close a fast player crosses its view
+        // quicker than it can follow, so sprinting around it really does
+        // reach its back instead of it snapping round to face you.
+        const turnRate = tuning.turnRate * clamp(distance / 6, 0.45, 1);
+        nextYaw += clamp(angleDifference(target, yaw), -turnRate * dt, turnRate * dt);
       }
       if (mode === "engage") {
         cooldown -= dt;
         if (cooldown <= 0 && Math.abs(angleDifference(lastBearing, nextYaw)) < 0.32) {
           fire = true;
           // Accuracy improves with sustained stillness and drops while moving.
-          const accuracy = clamp(0.16 + Math.min(stationaryTime, 2.5) * 0.17 -
-            Math.min(player.speed || 0, 4.2) * 0.022, 0.06, 0.65);
+          const accuracy = clamp((0.16 + Math.min(stationaryTime, 2.5) * 0.17 -
+            Math.min(player.speed || 0, 4.2) * 0.022) * tuning.accuracyScale, 0.06, 0.65);
           hit = random() < accuracy;
           cooldown = tuning.shotInterval * (0.75 + random() * 0.5);
         }

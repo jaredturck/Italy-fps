@@ -6,7 +6,8 @@ export const MAX_HEALTH = 100;
 export const ZONE_DAMAGE: Readonly<Record<HitZone, number>> = Object.freeze({ head: 75, body: 30, leg: 15, foot: 15 });
 export const WEAPON_ZONE_DAMAGE: Readonly<Partial<Record<WeaponId, Readonly<Record<HitZone, number>>>>> = Object.freeze({
   awp: Object.freeze({ head: 100, body: 100, leg: 80, foot: 80 }),
-  rifle: Object.freeze({ head: 100, body: 34, leg: 20, foot: 20 })
+  rifle: Object.freeze({ head: 100, body: 34, leg: 20, foot: 20 }),
+  aug: Object.freeze({ head: 100, body: 34, leg: 20, foot: 20 })
 });
 
 export function damageForZone(zone: HitZone = "body", weapon?: WeaponId): number {

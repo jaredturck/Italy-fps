@@ -3,10 +3,11 @@ import DefeatOverlay from "./DefeatOverlay";
 import Hud from "./Hud";
 import Scoreboard from "./Scoreboard";
 import PauseMenu from "./PauseMenu";
+import InventoryMenu from "./InventoryMenu";
 import { SCOPE_ZOOMS, scopeFov } from "../game/simulation/weaponState";
 import type { PlayerWeaponChange } from "../game/input/playerController";
 import type { GameAmmoChange, GameHandle, GameScoreRow } from "../game/scene/createGameScene";
-import { normalizeSensitivity, readSettings, saveSettings } from "../general/settings";
+import { normalizeBotDifficulty, normalizeSensitivity, readSettings, saveSettings } from "../general/settings";
 import type { SettingsStorage } from "../general/settings";
 
 type HudState = {
@@ -22,7 +23,7 @@ type HudState = {
 
 const INITIAL_HUD_STATE: HudState = {
   isPaused: false,
-  weapon: { weapon: "rifle", scopeLevel: 0 },
+  weapon: { weapon: "rifle", scopeLevel: 0, aiming: false, secondary: "awp" },
   scopedShot: 0,
   ammo: { rounds: 30, magazines: 0, reserve: 60, reloading: false },
   health: 100,
@@ -45,8 +46,23 @@ export default function GameCanvas() {
   const sensitivityRef = useRef(sensitivity);
   const [botsEnabled, setBotsEnabled] = useState(() => readSettings(getStorage()).botsEnabled);
   const botsRef = useRef(botsEnabled);
+  const [botDifficulty, setBotDifficulty] = useState(() => readSettings(getStorage()).botDifficulty);
+  const difficultyRef = useRef(botDifficulty);
   const [hud, setHud] = useState<HudState>(INITIAL_HUD_STATE);
   const [showScoreboard, setShowScoreboard] = useState(false);
+  const [inventoryOpen, setInventoryOpen] = useState(false);
+
+  useEffect(() => {
+    if (!inventoryOpen) return;
+    function keydown(event: KeyboardEvent) {
+      if (event.code === "KeyI" || event.code === "Escape") {
+        event.preventDefault();
+        gameRef.current?.closeInventory();
+      }
+    }
+    window.addEventListener("keydown", keydown);
+    return () => window.removeEventListener("keydown", keydown);
+  }, [inventoryOpen]);
 
   useEffect(() => {
     function keydown(event: KeyboardEvent) {
@@ -81,6 +97,9 @@ export default function GameCanvas() {
               setHud((current) => ({ ...current, isPaused: value, scopedShot: value ? 0 : current.scopedShot }));
             }
           },
+          onInventoryChange(value) {
+            if (!cancelled) setInventoryOpen(value);
+          },
           onWeaponChange(value) {
             if (!cancelled) {
               setHud((current) => ({ ...current, weapon: value, scopedShot: 0 }));
@@ -105,6 +124,7 @@ export default function GameCanvas() {
         gameRef.current = game;
         game.setSensitivity(sensitivityRef.current);
         game.setBotsEnabled(botsRef.current);
+        game.setBotDifficulty(difficultyRef.current / 100);
         return game.ready;
       })
       .catch((cause) => {
@@ -124,14 +144,22 @@ export default function GameCanvas() {
     sensitivityRef.current = next;
     setSensitivity(next);
     gameRef.current?.setSensitivity(next);
-    saveSettings(getStorage(), { sensitivity: next, botsEnabled: botsRef.current });
+    saveSettings(getStorage(), { sensitivity: next, botsEnabled: botsRef.current, botDifficulty: difficultyRef.current });
   }
 
   function changeBotsEnabled(value: boolean) {
     botsRef.current = value;
     setBotsEnabled(value);
     gameRef.current?.setBotsEnabled(value);
-    saveSettings(getStorage(), { sensitivity: sensitivityRef.current, botsEnabled: value });
+    saveSettings(getStorage(), { sensitivity: sensitivityRef.current, botsEnabled: value, botDifficulty: difficultyRef.current });
+  }
+
+  function changeBotDifficulty(value: number) {
+    const next = normalizeBotDifficulty(value);
+    difficultyRef.current = next;
+    setBotDifficulty(next);
+    gameRef.current?.setBotDifficulty(next / 100);
+    saveSettings(getStorage(), { sensitivity: sensitivityRef.current, botsEnabled: botsRef.current, botDifficulty: next });
   }
 
   const zoom = SCOPE_ZOOMS[hud.weapon.scopeLevel];
@@ -143,11 +171,12 @@ export default function GameCanvas() {
         <Hud isPaused={hud.isPaused} weapon={hud.weapon} ammo={hud.ammo} health={hud.health} damageCount={hud.damageCount} scopedShot={hud.scopedShot} zoom={zoom} fov={scopeFov(zoom)} />
         {showScoreboard && !hud.isPaused && <Scoreboard rows={hud.score} />}
         {hud.health === 0 && <DefeatOverlay onRespawn={() => gameRef.current?.respawnPlayer()} />}
-        {hud.isPaused && <PauseMenu sensitivity={sensitivity} onSensitivityChange={changeSensitivity} botsEnabled={botsEnabled} onBotsEnabledChange={changeBotsEnabled} onResume={() => gameRef.current?.resume()} />}
+        {hud.isPaused && !inventoryOpen && <PauseMenu sensitivity={sensitivity} onSensitivityChange={changeSensitivity} botsEnabled={botsEnabled} onBotsEnabledChange={changeBotsEnabled} botDifficulty={botDifficulty} onBotDifficultyChange={changeBotDifficulty} onResume={() => gameRef.current?.resume()} />}
+        {inventoryOpen && <InventoryMenu secondary={hud.weapon.secondary} onSelectSecondary={(weapon) => gameRef.current?.setSecondary(weapon)} onClose={() => gameRef.current?.closeInventory()} />}
       </div>
       {hud.error
         ? <p className={`${CONTENT_WIDTH} mt-[10px] text-muted text-[13px] leading-[1.5]`} role="status">{hud.error}</p>
-        : <p className={`${CONTENT_WIDTH} mt-[10px] text-muted text-[13px] leading-[1.5]`}>Click to capture the mouse. Tap left click for one shot or hold it to fire the rifle continuously. Move with WASD or arrows, hold Shift to walk, and jump with Space. R reloads and Q switches weapons. Hold right mouse to aim with the AK-47 or click to cycle AWP zoom. G equips smoke. Left click throws short and right click throws long; hold either button to charge a longer, bouncier throw. Hold Tab for the scoreboard and press C to clear bullet holes. Esc pauses.</p>}
+        : <p className={`${CONTENT_WIDTH} mt-[10px] text-muted text-[13px] leading-[1.5]`}>Click to capture the mouse. Tap left click for one shot or hold it to fire the rifle or AUG continuously. Move with WASD or arrows, hold Shift to walk, and jump with Space. R reloads, Q switches weapons, 1 draws the AK-47, 2 draws your secondary weapon and 3 draws the knife — with the knife out, left click does a light underarm stab and right click a heavy overarm stab, both only reach up close, and a heavy stab landed in an enemy's back kills instantly. You carry the AK-47 plus one secondary: press I to open the inventory and choose the AWP or the AUG for that slot. Hold right mouse to aim with the AK-47 or look through the AUG's fixed 1× scope, or click to cycle AWP zoom. G equips smoke. Left click throws short and right click throws long; hold either button to charge a longer, bouncier throw. Hold Tab for the scoreboard and press C to clear bullet holes. Esc pauses.</p>}
     </>
   );
 }

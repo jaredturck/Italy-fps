@@ -7,6 +7,14 @@ import { createAirMotion } from "../simulation/airMotion.ts";
 import { createFlashTexture, createMuzzleFlash } from "./muzzleFlash.ts";
 import type { MuzzleFlash } from "./muzzleFlash.ts";
 import { reloadPose } from "./reloadPose.ts";
+import { createAugModel, AUG_SCOPE_HEIGHT, AUG_OCULAR_X } from "./augModel.ts";
+import { createKnifeModel } from "./knifeModel.ts";
+import type { MeleeKind } from "../simulation/melee.ts";
+
+// How far behind the AUG's eyepiece the eye sits at full aim. Kept short
+// so the scope looms large and fills the view when aiming, the way a
+// real eye sits close behind the eyecup.
+const AUG_EYE_RELIEF = 0.09;
 import { createPlayerBody } from "./playerBody.ts";
 import { viewModelContacts } from "./viewModelContacts.ts";
 import type { ViewModelContacts } from "./viewModelContacts.ts";
@@ -23,7 +31,7 @@ export type ViewModelUrls = {
 export type ViewModelPlayerState = {
   aiming: boolean;
   sprinting: boolean;
-  weapon: WeaponId | "smoke";
+  weapon: WeaponId | "smoke" | "knife";
   scopeLevel: number;
   smokeCharge?: number;
 };
@@ -36,6 +44,7 @@ export type ViewModel = {
   update: (distance: number, grounded: boolean, delta: number, player: ViewModelPlayerState, recoil: RecoilOffset, reloadProgress?: number | null, pitch?: number, verticalSpeed?: number) => void;
   throwSmoke: () => void;
   fire: (weapon: WeaponId) => void;
+  melee: (kind: MeleeKind) => void;
   clearFlashes: () => void;
   dispose: () => void;
 };
@@ -48,9 +57,13 @@ export function createViewModel(urls: ViewModelUrls, fov: number): ViewModel {
   const pivot = new THREE.Group();
   const awpPivot = new THREE.Group();
   const smokePivot = new THREE.Group();
+  const augPivot = new THREE.Group();
+  const knifePivot = new THREE.Group();
   awpPivot.visible = false;
   smokePivot.visible = false;
-  scene.add(pivot, awpPivot, smokePivot);
+  augPivot.visible = false;
+  knifePivot.visible = false;
+  scene.add(pivot, awpPivot, smokePivot, augPivot, knifePivot);
   scene.add(new THREE.HemisphereLight(0xfff2e1, 0xb8c8d9, 2.3));
   const key = new THREE.DirectionalLight(0xffe4c4, 3);
   key.position.set(-2, 4, 3);
@@ -62,6 +75,9 @@ export function createViewModel(urls: ViewModelUrls, fov: number): ViewModel {
   bodyScene.add(key.clone(), fill.clone());
 
   const pose = createViewModelPose();
+  // The AUG runs the exact same pose animation as the rifle; only the
+  // alignment point differs, pointing at its scope instead of iron sights.
+  const augPose = createViewModelPose({ height: AUG_SCOPE_HEIGHT, rearX: AUG_OCULAR_X, depth: AUG_EYE_RELIEF });
   const body = createPlayerBody(bodyScene, urls.body);
   const awpMotion = createViewModelMotion();
   const awpAir = createAirMotion();
@@ -69,7 +85,7 @@ export function createViewModel(urls: ViewModelUrls, fov: number): ViewModel {
   const flashTexture = createFlashTexture();
   const flashes: Partial<Record<WeaponId, MuzzleFlash>> = {};
   const magazines: Partial<Record<WeaponId, THREE.Object3D | undefined>> = {};
-  const props: Partial<Record<WeaponId | "smoke", THREE.Group>> = {};
+  const props: Partial<Record<WeaponId | "smoke" | "knife", THREE.Group>> = {};
   let aspect = 1;
   let model: THREE.Group | undefined;
   const models: THREE.Group[] = [];
@@ -117,6 +133,27 @@ export function createViewModel(urls: ViewModelUrls, fov: number): ViewModel {
     attachFlash("awp", prop, [-2.17, 0.205, 0], 0.95, 0.11);
   });
   if (urls.smoke) loadProp(urls.smoke, smokePivot, 1.35, 0);
+  // The AUG has no Blender prop: it is built from primitives in the same art
+  // space and posed exactly like the rifle, hiding while its scope is up.
+  const augModel = createAugModel();
+  augModel.scale.setScalar(PROP_SCALE);
+  augModel.rotation.y = -1.55;
+  augPivot.add(augModel);
+  props.aug = augModel;
+  models.push(augModel);
+  magazines.aug = augModel.getObjectByName("MagazineVisual") ?? undefined;
+  attachFlash("aug", augModel, [-1.85, 0.3, 0], 0.7, 0.075);
+  // The knife is also built from primitives and posed by the rifle's pose,
+  // so it bobs, sways, sprint-carries and rides jumps like the guns.
+  const knifePose = createViewModelPose();
+  const knifeModel = createKnifeModel();
+  knifeModel.scale.setScalar(PROP_SCALE);
+  knifeModel.rotation.y = -1.55;
+  knifePivot.add(knifeModel);
+  props.knife = knifeModel;
+  models.push(knifeModel);
+  let swingTime = 1;
+  let swingKind: MeleeKind = "light";
 
   function resize(nextAspect: number) {
     aspect = nextAspect;
@@ -126,13 +163,33 @@ export function createViewModel(urls: ViewModelUrls, fov: number): ViewModel {
 
   function update(distance: number, grounded: boolean, delta: number, player: ViewModelPlayerState, recoil: RecoilOffset, reloadProgress: number | null = null, pitch = 0, verticalSpeed = 0) {
     const frame = pose.update(distance, grounded, delta, player.aiming, aspect, verticalSpeed, player.sprinting);
+    const augFrame = augPose.update(distance, grounded, delta, player.aiming, aspect, verticalSpeed, player.sprinting);
     const reload = reloadPose(reloadProgress);
     const rifleDip = player.weapon === "rifle" ? reload.dip : 0;
     const awpDip = player.weapon === "awp" ? reload.dip : 0;
+    const augDip = player.weapon === "aug" ? reload.dip : 0;
     pivot.position.set(frame.x, frame.y + recoil.pitch * 0.18 - rifleDip * 0.08, frame.z + recoil.pitch * 0.7);
     pivot.rotation.set(frame.pitch + recoil.pitch * 1.15, recoil.yaw * 0.9, frame.roll - rifleDip * 0.16);
     if (model) model.rotation.y = frame.modelYaw;
     pivot.visible = player.weapon === "rifle";
+    // The AUG pivot is driven by its own pose frame in exactly the same way
+    // the rifle pivot is driven by the rifle's: same bob, sprint carry,
+    // recoil and reload dip. Only the pose's sight point differs.
+    augPivot.position.set(augFrame.x, augFrame.y + recoil.pitch * 0.18 - augDip * 0.08, augFrame.z + recoil.pitch * 0.7);
+    augPivot.rotation.set(augFrame.pitch + recoil.pitch * 1.15, recoil.yaw * 0.9, augFrame.roll - augDip * 0.16);
+    augModel.rotation.y = augFrame.modelYaw;
+    augPivot.visible = player.weapon === "aug";
+    // The knife rides the rifle's frame; a swing layers on top of it. The
+    // light stab thrusts forward from low, underarm; the heavy stab lifts
+    // the knife up and chops it down overarm, then both settle back.
+    const knifeFrame = knifePose.update(distance, grounded, delta, false, aspect, verticalSpeed, player.sprinting);
+    swingTime = Math.min(1, swingTime + Math.max(0, Math.min(delta, 0.1)) / (swingKind === "light" ? 0.3 : 0.45));
+    const bump = swingTime < 1 ? Math.sin(swingTime * Math.PI) : 0;
+    const heavy = swingKind === "heavy";
+    knifePivot.position.set(knifeFrame.x, knifeFrame.y + bump * (heavy ? 0.1 : -0.04), knifeFrame.z - bump * (heavy ? 0.12 : 0.26));
+    knifePivot.rotation.set(knifeFrame.pitch + bump * (heavy ? -0.5 : 0.08), 0, knifeFrame.roll);
+    knifeModel.rotation.y = knifeFrame.modelYaw;
+    knifePivot.visible = player.weapon === "knife";
     awpPivot.visible = player.weapon === "awp" && player.scopeLevel === 0;
     smokePivot.visible = player.weapon === "smoke";
     throwTime = Math.min(1, throwTime + Math.max(0, Math.min(delta, 0.1)) / 0.65);
@@ -172,14 +229,15 @@ export function createViewModel(urls: ViewModelUrls, fov: number): ViewModel {
       }
       contacts = smokeContacts;
     }
-    body.update({ pitch, aim: frame.aim, weapon: player.weapon, scoped: player.scopeLevel > 0, reloadTravel: reload.travel, recoil: recoil.pitch, distance, grounded, delta, contacts });
+    body.update({ pitch, aim: player.weapon === "aug" ? augFrame.aim : frame.aim, weapon: player.weapon, scoped: player.scopeLevel > 0, reloadTravel: reload.travel, recoil: recoil.pitch, distance, grounded, delta, contacts });
     for (const flash of Object.values(flashes)) flash?.update(delta);
   }
 
   return {
     scene, bodyScene, camera, resize, update,
     throwSmoke() { throwTime = 0; },
-    fire(weapon) { pose.notifyFire(); flashes[weapon]?.fire(); },
+    fire(weapon) { pose.notifyFire(); if (weapon === "aug") augPose.notifyFire(); flashes[weapon]?.fire(); },
+    melee(kind) { swingKind = kind; swingTime = 0; },
     clearFlashes() { for (const flash of Object.values(flashes)) flash?.reset(); },
     dispose() {
       disposed = true;

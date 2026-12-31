@@ -5,10 +5,12 @@ import type { MapLayout } from "../simulation/collisionWorld.ts";
 import { createPlayerPhysics, PLAYER } from "../simulation/playerPhysics.ts";
 import type { PlayerState } from "../simulation/playerPhysics.ts";
 import { createWeaponState } from "../simulation/weaponState.ts";
-import type { WeaponId } from "../simulation/weaponState.ts";
+import type { SecondaryWeapon, WeaponId } from "../simulation/weaponState.ts";
 import { DEFAULT_SENSITIVITY, normalizeSensitivity } from "../../general/settings.ts";
 import { createFireControl } from "../simulation/fireControl.ts";
 import type { FireShot } from "../simulation/fireControl.ts";
+import { MELEE_COOLDOWN } from "../simulation/melee.ts";
+import type { MeleeKind } from "../simulation/melee.ts";
 import { createInputListeners } from "./inputListeners.ts";
 
 const STEP = 1 / 120;
@@ -18,11 +20,13 @@ const SMOKE_CHARGE_SECONDS = 1.25;
 
 const layout = layoutData as MapLayout;
 
-export type PlayerWeapon = WeaponId | "smoke";
+export type PlayerWeapon = WeaponId | "smoke" | "knife";
 
 export type PlayerWeaponChange = {
   weapon: PlayerWeapon;
   scopeLevel: number;
+  aiming: boolean;
+  secondary: SecondaryWeapon;
 };
 
 export type PlayerShot = FireShot & {
@@ -31,8 +35,10 @@ export type PlayerShot = FireShot & {
 
 export type PlayerControllerEvents = {
   onPause?: () => void;
+  onInventory?: () => void;
   onWeaponChange?: (change: PlayerWeaponChange) => void;
   onFire?: (shot: PlayerShot) => boolean | void;
+  onMelee?: (kind: MeleeKind) => void;
   onReload?: () => void;
   canAim?: () => boolean;
   onThrowSmoke?: (long: boolean, power: number) => void;
@@ -43,11 +49,13 @@ export type PlayerController = {
   state: PlayerState;
   aiming: boolean;
   sprinting: boolean;
+  moving: boolean;
   smokeCharge: number;
   weapon: PlayerWeapon;
   scopeLevel: number;
   zoom: number;
   resetAim: () => void;
+  setSecondary: (weapon: SecondaryWeapon) => void;
   respawn: () => void;
   addAimOffset: (nextPitch: number, nextYaw: number) => void;
   setSprayOffset: (nextPitch: number, nextYaw: number) => void;
@@ -60,7 +68,7 @@ export type PlayerController = {
 };
 
 export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.PerspectiveCamera, events: PlayerControllerEvents = {}): PlayerController {
-  const { onPause, onWeaponChange, onFire, onReload, canAim = () => true, onThrowSmoke, onClearDecals } = events;
+  const { onPause, onInventory, onWeaponChange, onFire, onMelee, onReload, canAim = () => true, onThrowSmoke, onClearDecals } = events;
   const physics = createPlayerPhysics(createCollisionWorld(layout));
   const weapons = createWeaponState(onWeaponChange);
   let sensitivity = DEFAULT_SENSITIVITY;
@@ -74,7 +82,11 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
   let sprayPitch = 0;
   let sprayYaw = 0;
   let smokeEquipped = false;
+  let knifeEquipped = false;
+  let meleeHeld: MeleeKind | null = null;
+  let meleeTimer = 0;
   let sprinting = false;
+  let moving = false;
   let chargeState: { long: boolean; seconds: number } | null = null;
   const fireControl = createFireControl((shot) => onFire?.(shot as PlayerShot));
   const currentShot = (): PlayerShot => ({ weapon: weapons.weapon, aimed: weapons.aiming || weapons.scopeLevel > 0 });
@@ -96,8 +108,15 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
     jumpQueued = false;
     accumulator = 0;
     chargeState = null;
+    meleeHeld = null;
     fireControl.release();
     weapons.clearHeld();
+  }
+
+  function swing(kind: MeleeKind) {
+    if (meleeTimer > 0) return;
+    meleeTimer = MELEE_COOLDOWN[kind];
+    onMelee?.(kind);
   }
 
   function releaseSmokeThrow() {
@@ -124,53 +143,80 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
     isEnabled: () => enabled,
     onLook: rotate,
     onPause: () => onPause?.(),
+    onInventory: () => onInventory?.(),
     onSwitchWeapon() {
       fireControl.release();
       chargeState = null;
       smokeEquipped = false;
+      knifeEquipped = false;
+      meleeHeld = null;
       weapons.switchWeapon();
     },
     onToggleSmoke() {
       fireControl.release();
       chargeState = null;
       weapons.resetAim();
+      knifeEquipped = false;
+      meleeHeld = null;
       smokeEquipped = !smokeEquipped;
-      onWeaponChange?.({ weapon: smokeEquipped ? "smoke" : weapons.weapon, scopeLevel: 0 });
+      onWeaponChange?.({ weapon: smokeEquipped ? "smoke" : weapons.weapon, scopeLevel: 0, aiming: false, secondary: weapons.secondary });
     },
-    onSelectWeapon(target) {
+    onSelectWeapon(slot) {
       fireControl.release();
       chargeState = null;
-      if (target === "smoke") {
+      if (slot === "smoke") {
         if (smokeEquipped) return;
         weapons.resetAim();
         smokeEquipped = true;
-        onWeaponChange?.({ weapon: "smoke", scopeLevel: 0 });
+        onWeaponChange?.({ weapon: "smoke", scopeLevel: 0, aiming: false, secondary: weapons.secondary });
         return;
       }
+      if (slot === "knife") {
+        if (knifeEquipped) return;
+        weapons.resetAim();
+        smokeEquipped = false;
+        knifeEquipped = true;
+        onWeaponChange?.({ weapon: "knife", scopeLevel: 0, aiming: false, secondary: weapons.secondary });
+        return;
+      }
+      // Key 2 draws whatever the secondary slot currently holds.
+      const target = slot === "secondary" ? weapons.secondary : slot;
       const wasSmoke = smokeEquipped;
+      const wasKnife = knifeEquipped;
       const before = weapons.weapon;
       smokeEquipped = false;
+      knifeEquipped = false;
+      meleeHeld = null;
       weapons.selectWeapon(target);
-      // Leaving smoke for the gun already underneath changes nothing in the
-      // weapon state, so report the change from here.
-      if (wasSmoke && before === target) onWeaponChange?.({ weapon: target, scopeLevel: 0 });
+      // Leaving smoke or the knife for the gun already underneath changes
+      // nothing in the weapon state, so report the change from here.
+      if ((wasSmoke || wasKnife) && before === target) onWeaponChange?.({ weapon: target, scopeLevel: 0, aiming: weapons.aiming, secondary: weapons.secondary });
     },
     onReload() {
-      if (!smokeEquipped) onReload?.();
+      if (!smokeEquipped && !knifeEquipped) onReload?.();
     },
     onClearDecals() {
       onClearDecals?.();
     },
     onPrimaryDown() {
-      if (smokeEquipped) {
+      if (knifeEquipped) {
+        meleeHeld = "light";
+        swing("light");
+      } else if (smokeEquipped) {
         if (!chargeState) chargeState = { long: false, seconds: 0 };
       } else fireControl.press(currentShot);
     },
     onPrimaryUp() {
+      if (meleeHeld === "light") meleeHeld = null;
       if (chargeState && !chargeState.long) releaseSmokeThrow();
       fireControl.release();
     },
     onSecondaryDown() {
+      if (knifeEquipped) {
+        meleeHeld = "heavy";
+        swing("heavy");
+        return;
+      }
       if (smokeEquipped) {
         if (input.isActive() && !chargeState) chargeState = { long: true, seconds: 0 };
         return;
@@ -180,6 +226,7 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
       weapons.secondaryDown();
     },
     onSecondaryUp() {
+      if (meleeHeld === "heavy") meleeHeld = null;
       if (chargeState?.long) releaseSmokeThrow();
       weapons.secondaryUp();
     },
@@ -195,11 +242,18 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
     state: physics.state,
     get aiming() { return weapons.aiming; },
     get sprinting() { return sprinting; },
+    get moving() { return moving; },
     get smokeCharge() { return chargeState ? Math.min(1, chargeState.seconds / SMOKE_CHARGE_SECONDS) : 0; },
-    get weapon() { return smokeEquipped ? "smoke" : weapons.weapon; },
+    get weapon() { return smokeEquipped ? "smoke" : knifeEquipped ? "knife" : weapons.weapon; },
     get scopeLevel() { return weapons.scopeLevel; },
     get zoom() { return weapons.zoom; },
     resetAim() { weapons.resetAim(); },
+    setSecondary(next) {
+      fireControl.release();
+      chargeState = null;
+      smokeEquipped = false;
+      weapons.setSecondary(next);
+    },
     respawn() {
       clearInput();
       Object.assign(physics.state, {
@@ -210,9 +264,11 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
       pitch = -0.045;
       recoilPitch = recoilYaw = sprayPitch = sprayYaw = 0;
       weapons.resetAim();
-      if (smokeEquipped) {
+      if (smokeEquipped || knifeEquipped) {
         smokeEquipped = false;
-        onWeaponChange?.({ weapon: weapons.weapon, scopeLevel: 0 });
+        knifeEquipped = false;
+        meleeHeld = null;
+        onWeaponChange?.({ weapon: weapons.weapon, scopeLevel: 0, aiming: false, secondary: weapons.secondary });
       }
       syncCamera();
       syncRotation();
@@ -244,8 +300,12 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
     capturePointer: input.capturePointer,
     setSensitivity(value) { sensitivity = normalizeSensitivity(value); },
     update(delta) {
-      if (!enabled) { sprinting = false; return 0; }
+      if (!enabled) { sprinting = false; moving = false; return 0; }
       fireControl.update(delta);
+      // Holding a mouse button with the knife out keeps swinging at the
+      // weapon's own pace; a click is always one immediate swing.
+      meleeTimer = Math.max(0, meleeTimer - delta);
+      if (meleeHeld && meleeTimer <= 0) swing(meleeHeld);
       if (chargeState) chargeState.seconds = Math.min(SMOKE_CHARGE_SECONDS, chargeState.seconds + Math.max(0, Math.min(delta, 0.1)));
       if (input.consumeJumpPressed()) jumpQueued = true;
       input.consumeLookDelta();
@@ -268,7 +328,11 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
         accumulator -= STEP;
       }
       syncCamera();
-      return Math.hypot(physics.state.x - startX, physics.state.z - startZ);
+      const distance = Math.hypot(physics.state.x - startX, physics.state.z - startZ);
+      // Actually travelling counts as moving; pressing against a wall does
+      // not, so a player braced still against one shoots as stationary.
+      moving = distance > 0.0005;
+      return distance;
     },
     dispose() {
       enabled = false;

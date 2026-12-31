@@ -19,4 +19,9 @@ test('visual contacts follow the prop transform and reload motion', () => {
   const reload = viewModelContacts(prop, 'rifle', 1)
   assert.ok(reload.L.wrist.y < after.L.wrist.y)
   assert.ok(reload.R.wrist.distanceTo(after.R.wrist) < 1e-6)
+  const aug = viewModelContacts(prop, 'aug')
+  for (const side of ['L', 'R']) {
+    assert.ok(Number.isFinite(aug[side].wrist.x + aug[side].wrist.y + aug[side].wrist.z))
+    assert.ok(Math.abs(aug[side].direction.length() - 1) < 1e-6)
+  }
 })

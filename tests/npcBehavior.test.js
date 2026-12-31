@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createNpcBehavior, NPC_TUNING } from '../src/game/simulation/npcBehavior.ts'
+import { createNpcBehavior, NPC_TUNING, tuningForDifficulty } from '../src/game/simulation/npcBehavior.ts'
 
 const npc = { x: 0, z: 0, yaw: 0 }
 const player = { x: 0, z: 10, speed: 0 }
@@ -32,6 +32,36 @@ test('stationary targets become easier to hit than moving targets', () => {
     return count
   }
   assert.ok(hits(0) > hits(4.2))
+})
+
+test('a close player can out-turn an engaged bot, a distant one cannot', () => {
+  function errorAfter(z, seconds) {
+    const behavior = createNpcBehavior(() => 0.5)
+    behavior.update(0.1, npc, { x: 0, z, speed: 7 }, true)
+    let yaw = 0
+    for (let t = 0; t < seconds; t += 0.05) {
+      yaw = behavior.update(0.05, { x: 0, z: 0, yaw }, { x: 0, z: -z, speed: 7 }, true).yaw
+    }
+    return Math.abs(Math.atan2(Math.sin(yaw - Math.PI), Math.cos(yaw - Math.PI)))
+  }
+  // Point-blank: after 0.6 s the bot is still facing mostly away from the
+  // player behind it, so the backstab window is genuinely open.
+  assert.ok(errorAfter(1.5, 0.6) > 1.5)
+  // At range the bot tracks as before and has the player faced in 1.2 s.
+  assert.ok(errorAfter(10, 1.2) < 0.3)
+})
+
+test('difficulty 0.5 is exactly the current tuning, and the ends pull opposite ways', () => {
+  assert.deepEqual(tuningForDifficulty(0.5), NPC_TUNING)
+  const easy = tuningForDifficulty(0)
+  const hard = tuningForDifficulty(1)
+  assert.ok(easy.reaction > NPC_TUNING.reaction && hard.reaction < NPC_TUNING.reaction)
+  assert.ok(easy.shotInterval > NPC_TUNING.shotInterval && hard.shotInterval < NPC_TUNING.shotInterval)
+  assert.ok(easy.turnRate < NPC_TUNING.turnRate && hard.turnRate > NPC_TUNING.turnRate)
+  assert.ok(easy.damage < NPC_TUNING.damage && hard.damage > NPC_TUNING.damage)
+  assert.ok(easy.accuracyScale < 1 && hard.accuracyScale > 1)
+  assert.deepEqual(tuningForDifficulty(-3), easy)
+  assert.deepEqual(tuningForDifficulty(7), hard)
 })
 
 test('out-of-range and unseen players cannot be engaged', () => {

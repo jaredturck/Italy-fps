@@ -31,6 +31,7 @@ function setup() {
   let clears = 0
   const shots = []
   const throws = []
+  const swings = []
   const equipment = []
   const controller = createPlayerController(canvas, camera, {
     onPause: () => {
@@ -39,6 +40,7 @@ function setup() {
     },
     onWeaponChange: (state) => equipment.push(state),
     onFire: (shot) => shots.push(shot),
+    onMelee: (kind) => swings.push(kind),
     onReload: undefined,
     canAim: () => true,
     onThrowSmoke: (long, power) => throws.push({ long, power }),
@@ -46,7 +48,7 @@ function setup() {
   })
   controller.setEnabled(true)
   return {
-    windowTarget, documentTarget, canvas, camera, controller, shots, throws, equipment,
+    windowTarget, documentTarget, canvas, camera, controller, shots, throws, swings, equipment,
     get pauses() { return pauses },
     get clears() { return clears },
     cleanup() {
@@ -201,7 +203,7 @@ test('smoke throws on release and holding the button charges the throw', () => {
     game.canvas.focus()
     emit(game.windowTarget, 'keydown', { code: 'KeyG' })
     assert.equal(game.controller.weapon, 'smoke')
-    assert.deepEqual(game.equipment.at(-1), { weapon: 'smoke', scopeLevel: 0 })
+    assert.deepEqual(game.equipment.at(-1), { weapon: 'smoke', scopeLevel: 0, aiming: false, secondary: 'awp' })
     emit(game.canvas, 'mousedown', { button: 0 })
     emit(game.windowTarget, 'mouseup', { button: 0 })
     assert.deepEqual(game.throws, [{ long: false, power: 0 }])
@@ -237,7 +239,7 @@ test('number keys select weapons directly and 5 equips smoke', () => {
     assert.equal(game.controller.weapon, 'rifle')
     emit(game.windowTarget, 'keydown', { code: 'Digit2' })
     assert.equal(game.controller.weapon, 'awp')
-    assert.deepEqual(game.equipment.at(-1), { weapon: 'awp', scopeLevel: 0 })
+    assert.deepEqual(game.equipment.at(-1), { weapon: 'awp', scopeLevel: 0, aiming: false, secondary: 'awp' })
     const changes = game.equipment.length
     emit(game.windowTarget, 'keydown', { code: 'Digit2' })
     assert.equal(game.controller.weapon, 'awp')
@@ -246,14 +248,39 @@ test('number keys select weapons directly and 5 equips smoke', () => {
     assert.equal(game.controller.weapon, 'rifle')
     emit(game.windowTarget, 'keydown', { code: 'Digit5' })
     assert.equal(game.controller.weapon, 'smoke')
-    assert.deepEqual(game.equipment.at(-1), { weapon: 'smoke', scopeLevel: 0 })
+    assert.deepEqual(game.equipment.at(-1), { weapon: 'smoke', scopeLevel: 0, aiming: false, secondary: 'awp' })
     emit(game.windowTarget, 'keydown', { code: 'Digit1' })
     assert.equal(game.controller.weapon, 'rifle')
-    assert.deepEqual(game.equipment.at(-1), { weapon: 'rifle', scopeLevel: 0 })
+    assert.deepEqual(game.equipment.at(-1), { weapon: 'rifle', scopeLevel: 0, aiming: false, secondary: 'awp' })
     emit(game.windowTarget, 'keydown', { code: 'Digit5' })
     emit(game.windowTarget, 'keydown', { code: 'Digit2' })
     assert.equal(game.controller.weapon, 'awp')
-    assert.deepEqual(game.equipment.at(-1), { weapon: 'awp', scopeLevel: 0 })
+    assert.deepEqual(game.equipment.at(-1), { weapon: 'awp', scopeLevel: 0, aiming: false, secondary: 'awp' })
+  } finally {
+    game.cleanup()
+  }
+})
+
+test('key 3 draws the knife, left click light-stabs and right click heavy-stabs', () => {
+  const game = setup()
+  try {
+    game.canvas.focus()
+    emit(game.windowTarget, 'keydown', { code: 'Digit3' })
+    assert.equal(game.controller.weapon, 'knife')
+    assert.deepEqual(game.equipment.at(-1), { weapon: 'knife', scopeLevel: 0, aiming: false, secondary: 'awp' })
+    emit(game.canvas, 'mousedown', { button: 0 })
+    assert.deepEqual(game.swings, ['light'])
+    emit(game.windowTarget, 'mouseup', { button: 0 })
+    game.controller.update(0.5)
+    emit(game.canvas, 'mousedown', { button: 2 })
+    assert.deepEqual(game.swings, ['light', 'heavy'])
+    emit(game.windowTarget, 'mouseup', { button: 2 })
+    assert.equal(game.shots.length, 0)
+    emit(game.windowTarget, 'keydown', { code: 'Digit1' })
+    assert.equal(game.controller.weapon, 'rifle')
+    emit(game.windowTarget, 'keydown', { code: 'Digit3' })
+    emit(game.windowTarget, 'keydown', { code: 'KeyQ' })
+    assert.equal(game.controller.weapon, 'awp')
   } finally {
     game.cleanup()
   }

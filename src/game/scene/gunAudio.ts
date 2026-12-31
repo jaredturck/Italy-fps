@@ -5,7 +5,7 @@
 // bank runs through its own gain stage, so each sound type can sit at its
 // own level under the music.
 type SoundBank = {
-  play: () => void;
+  play: (volumeScale?: number) => void;
   setVolume: (value: number) => void;
   dispose: () => void;
 };
@@ -42,7 +42,7 @@ function createSoundBank(baseUrl: string, files: string[], volume: number): Soun
   }
 
   return {
-    play() {
+    play(volumeScale = 1) {
       if (!context || !buffers.length) return;
       if (context.state === "suspended") void context.resume();
       let index = Math.floor(Math.random() * buffers.length);
@@ -51,7 +51,14 @@ function createSoundBank(baseUrl: string, files: string[], volume: number): Soun
       const source = context.createBufferSource();
       source.buffer = buffers[index];
       source.playbackRate.value = 0.97 + Math.random() * 0.06;
-      source.connect(gain ?? context.destination);
+      if (volumeScale !== 1) {
+        const trim = context.createGain();
+        trim.gain.value = Math.max(0, Math.min(1, volumeScale));
+        source.connect(trim);
+        trim.connect(gain ?? context.destination);
+      } else {
+        source.connect(gain ?? context.destination);
+      }
       source.start();
     },
     setVolume(value: number) {
@@ -103,4 +110,33 @@ const SWAP_FILES = ["weapon-swap-1.mp3", "weapon-swap-2.mp3"];
 export function createSwapAudio(baseUrl: string, volume = 0.5): SwapAudio {
   const bank = createSoundBank(baseUrl, SWAP_FILES, volume);
   return { playSwap: bank.play, setVolume: bank.setVolume, dispose: bank.dispose };
+}
+
+export type WhooshAudio = {
+  playWhoosh: (volumeScale?: number) => void;
+  setVolume: (value: number) => void;
+  dispose: () => void;
+};
+
+const WHOOSH_FILES = ["bullet-whoosh-1.mp3", "bullet-whoosh-2.mp3", "bullet-whoosh-3.mp3", "bullet-whoosh-4.mp3"];
+
+// An enemy bullet passing close: a soft swept whoosh, quieter the further
+// away the shooter is (the caller passes that as the volume scale).
+export function createWhooshAudio(baseUrl: string, volume = 0.25): WhooshAudio {
+  const bank = createSoundBank(baseUrl, WHOOSH_FILES, volume);
+  return { playWhoosh: bank.play, setVolume: bank.setVolume, dispose: bank.dispose };
+}
+
+export type PlayerHitAudio = {
+  playHit: () => void;
+  setVolume: (value: number) => void;
+  dispose: () => void;
+};
+
+const HIT_FILES = ["player-hit-1.mp3", "player-hit-2.mp3", "player-hit-3.mp3"];
+
+// A short, light grunt when an enemy shot lands on the player.
+export function createPlayerHitAudio(baseUrl: string, volume = 0.6): PlayerHitAudio {
+  const bank = createSoundBank(baseUrl, HIT_FILES, volume);
+  return { playHit: bank.play, setVolume: bank.setVolume, dispose: bank.dispose };
 }

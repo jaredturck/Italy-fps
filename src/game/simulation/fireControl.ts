@@ -14,6 +14,9 @@ export type FireControl = {
   held: boolean;
 };
 
+// The rifle and the AUG are fully automatic; the AWP fires once per press.
+const AUTOMATIC: ReadonlySet<WeaponId> = new Set(["rifle", "aug"]);
+
 export function createFireControl(onFire?: (shot: FireShot) => boolean | void): FireControl {
   let time = 0;
   let nextRifleShot = 0;
@@ -33,7 +36,7 @@ export function createFireControl(onFire?: (shot: FireShot) => boolean | void): 
       held = true;
       getShot = getCurrentShot;
       const shot = getShot();
-      if (shot?.weapon !== "rifle") {
+      if (!shot || !AUTOMATIC.has(shot.weapon)) {
         if (shot) onFire?.(shot);
         return;
       }
@@ -52,7 +55,7 @@ export function createFireControl(onFire?: (shot: FireShot) => boolean | void): 
       if (held && repeating) {
         while (nextRifleShot <= end + 1e-9) {
           const shot = getShot?.();
-          if (shot?.weapon !== "rifle") { repeating = false; break; }
+          if (!shot || !AUTOMATIC.has(shot.weapon)) { repeating = false; break; }
           if (!shoot()) { repeating = false; break; }
           nextRifleShot += RIFLE_SHOT_INTERVAL;
         }

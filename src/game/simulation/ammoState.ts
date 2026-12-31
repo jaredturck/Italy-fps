@@ -8,7 +8,8 @@ export type AmmoConfig = {
 
 export const AMMO_CONFIG: Readonly<Record<WeaponId, Readonly<AmmoConfig>>> = Object.freeze({
   rifle: Object.freeze({ capacity: 30, magazines: 3, reloadSeconds: 1.9 }),
-  awp: Object.freeze({ capacity: 5, magazines: 4, reloadSeconds: 2.5 })
+  awp: Object.freeze({ capacity: 5, magazines: 4, reloadSeconds: 2.5 }),
+  aug: Object.freeze({ capacity: 30, magazines: 3, reloadSeconds: 1.9 })
 });
 
 export type AmmoSnapshot = {

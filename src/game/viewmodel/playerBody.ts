@@ -192,7 +192,7 @@ export function createPlayerBody(scene: THREE.Scene, url: string): PlayerBody {
         }
       }
       // Hand targets are camera-space animation anchors for the two view models.
-      const hip = weapon === "rifle" ? aim : 1;
+      const hip = weapon === "awp" ? 1 : aim;
       const drop = weapon === "awp" ? -0.06 : 0;
       body.position.x = 0.02 + 0.06 * hip;
       const lookDown = THREE.MathUtils.smoothstep(-pitch, 0.35, 1.35);

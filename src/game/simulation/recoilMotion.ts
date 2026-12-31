@@ -3,7 +3,8 @@ import type { WeaponId } from "./weaponState.ts";
 // Camera-space animation values for the game. Angles are in radians.
 const KICK: Readonly<Record<WeaponId, Readonly<{ hip: number; aimed: number }>>> = Object.freeze({
   rifle: { hip: 0.022, aimed: 0.011 },
-  awp: { hip: 0.055, aimed: 0.027 }
+  awp: { hip: 0.055, aimed: 0.027 },
+  aug: { hip: 0.022, aimed: 0.011 }
 });
 
 export type RecoilOffset = {

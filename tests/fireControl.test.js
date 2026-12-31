@@ -27,6 +27,15 @@ test('holding repeats at the same cadence across frame rates and stops when unav
   assert.ok(RIFLE_SHOT_INTERVAL > 0)
 })
 
+test('the AUG also repeats while held', () => {
+  let shots = 0
+  const control = createFireControl(() => { shots++ })
+  control.press(() => ({ weapon: 'aug' }))
+  for (let i = 0; i < 10; i++) control.update(0.1)
+  assert.ok(shots > 3)
+  control.release()
+})
+
 test('the sniper does not repeat and switching away from the rifle stops repeat', () => {
   let shots = 0
   let weapon = 'awp'

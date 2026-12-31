@@ -32,11 +32,14 @@ export type SprayMotion = {
 
 // Spread multiplier for the shooter's movement state. The spray pattern keeps
 // exactly its shape; every offset in it simply grows by this factor, so the
-// bullets land in the same pattern, larger and more widely spaced.
-export function movementSpreadScale(grounded: boolean, sprinting: boolean): number {
+// bullets land in the same pattern, larger and more widely spaced. Standing
+// completely still is its own tier: the pattern shrinks to a quarter, so
+// tap-firing across the map stays tight while never becoming pinpoint.
+export function movementSpreadScale(grounded: boolean, sprinting: boolean, moving: boolean): number {
   if (!grounded) return 5;
   if (sprinting) return 2.5;
-  return 1;
+  if (moving) return 1;
+  return 0.25;
 }
 
 // Random angular bloom for weapons with no spray pattern (the AWP): pinpoint

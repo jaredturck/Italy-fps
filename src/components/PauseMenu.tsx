@@ -1,17 +1,25 @@
 import { useEffect, useRef } from "react";
-import { DEFAULT_SENSITIVITY, SENSITIVITY_RANGE } from "../general/settings";
+import { BOT_DIFFICULTY_RANGE, DEFAULT_SENSITIVITY, SENSITIVITY_RANGE } from "../general/settings";
 
 type PauseMenuProps = {
   sensitivity: number;
   onSensitivityChange: (value: number) => void;
   botsEnabled: boolean;
   onBotsEnabledChange: (value: boolean) => void;
+  botDifficulty: number;
+  onBotDifficultyChange: (value: number) => void;
   onResume: () => void;
 };
 
+function difficultyLabel(value: number): string {
+  if (value < 35) return "Easy";
+  if (value > 65) return "Hard";
+  return "Medium";
+}
+
 const PANEL_FOCUS = "focus-visible:outline-[3px] focus-visible:outline-solid focus-visible:outline-green focus-visible:outline-offset-[3px]";
 
-export default function PauseMenu({ sensitivity, onSensitivityChange, botsEnabled, onBotsEnabledChange, onResume }: PauseMenuProps) {
+export default function PauseMenu({ sensitivity, onSensitivityChange, botsEnabled, onBotsEnabledChange, botDifficulty, onBotDifficultyChange, onResume }: PauseMenuProps) {
   const resumeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -29,6 +37,9 @@ export default function PauseMenu({ sensitivity, onSensitivityChange, botsEnable
           <input id="mouse-sensitivity" className={`w-full accent-green ${PANEL_FOCUS}`} type="range" min={SENSITIVITY_RANGE.min} max={SENSITIVITY_RANGE.max}
             step={SENSITIVITY_RANGE.step} value={sensitivity} onChange={(event) => onSensitivityChange(Number(event.target.value))} />
           <button className={`justify-self-start w-auto m-0 px-0 py-[3px] border-0 rounded-[7px] bg-transparent text-[13px] text-pine underline [font-weight:650] cursor-pointer hover:bg-transparent hover:text-pine-dark ${PANEL_FOCUS}`} type="button" onClick={() => onSensitivityChange(DEFAULT_SENSITIVITY)}>Reset sensitivity</button>
+          <label className="flex justify-between gap-3 text-sm" htmlFor="bot-difficulty">Bot difficulty <output className="[font-variant-numeric:tabular-nums]" htmlFor="bot-difficulty">{difficultyLabel(botDifficulty)}</output></label>
+          <input id="bot-difficulty" className={`w-full accent-green ${PANEL_FOCUS}`} type="range" min={BOT_DIFFICULTY_RANGE.min} max={BOT_DIFFICULTY_RANGE.max}
+            step={BOT_DIFFICULTY_RANGE.step} value={botDifficulty} onChange={(event) => onBotDifficultyChange(Number(event.target.value))} />
           <div className="flex items-center justify-between gap-3 text-sm">
             <span id="bots-toggle-label">Bots</span>
             <button className={`relative h-[31px] w-[51px] shrink-0 rounded-full border-0 cursor-pointer transition-colors duration-200 ${botsEnabled ? "bg-[#34c759]" : "bg-[#c9cdc0]"} ${PANEL_FOCUS}`} type="button" role="switch" aria-checked={botsEnabled} aria-labelledby="bots-toggle-label" onClick={() => onBotsEnabledChange(!botsEnabled)}>

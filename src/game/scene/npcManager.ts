@@ -1,11 +1,13 @@
 import * as THREE from "three";
 import { disposeModel } from "./modelResources.ts";
-import { createHealth } from "../simulation/health.ts";
+import { createHealth, MAX_HEALTH } from "../simulation/health.ts";
 import type { Health, HitZone } from "../simulation/health.ts";
-import { createNpcBehavior, NPC_TUNING } from "../simulation/npcBehavior.ts";
-import type { NpcBehavior } from "../simulation/npcBehavior.ts";
+import { createNpcBehavior, NPC_TUNING, tuningForDifficulty } from "../simulation/npcBehavior.ts";
+import type { NpcBehavior, NpcTuning } from "../simulation/npcBehavior.ts";
 import type { Navigation, NavVertex, RouteStep } from "../simulation/navigation.ts";
 import type { WeaponId } from "../simulation/weaponState.ts";
+import { behindTarget, inMeleeArc, MELEE_DAMAGE } from "../simulation/melee.ts";
+import type { MeleeKind } from "../simulation/melee.ts";
 import { poseArm } from "../viewmodel/playerBody.ts";
 import { loadNpcModel, makeShadowTexture, MODEL_VARIANTS, VARIANTS, VARIANT_TINTS } from "./npcAssets.ts";
 import type { NpcModelLoader, NpcVariant } from "./npcAssets.ts";
@@ -15,6 +17,11 @@ const JUMP_SPEED = 2.5;
 const RESPAWN_SECONDS = 8;
 const DROP_SECONDS = 20;
 const DROP_PICKUP_RADIUS = 0.9;
+// Tagging: a bot that takes a hit is slowed hard for half a second, so a
+// landed shot earns the chance of a follow-up before it slips away.
+// Further hits refresh the timer.
+const TAG_SECONDS = 0.5;
+const TAG_SPEED_SCALE = 0.4;
 
 export type NpcPlayerPosition = {
   x: number;
@@ -35,6 +42,7 @@ export type NpcManagerOptions = {
   propUrl?: string;
   onPlayerHit?: (amount: number) => void;
   onPlayerDamage?: (amount: number, npc: Npc) => void;
+  onPlayerNearMiss?: (distance: number) => void;
   onAmmoPickup?: () => boolean;
   isObscured?: (a: NpcEyePoint, b: NpcEyePoint) => boolean;
 };
@@ -46,6 +54,7 @@ export type Npc = {
   prop: THREE.Group;
   flash: THREE.Mesh;
   flashTime: number;
+  tagged?: number;
   volumes: THREE.Object3D[];
   shadow: THREE.Mesh;
   behavior: NpcBehavior;
@@ -74,8 +83,11 @@ export type NpcManager = {
   update: (dt: number, player: NpcPlayerPosition) => void;
   hitTest: (camera: THREE.Camera, maxDistance?: number, ndc?: THREE.Vector2) => NpcHit | null;
   applyHit: (hit: NpcHit | null | undefined, weapon?: WeaponId) => boolean;
+  meleeTest: (camera: THREE.Camera, range: number) => NpcHit | null;
+  applyMelee: (hit: NpcHit | null | undefined, kind: MeleeKind, attacker?: THREE.Vector3) => boolean;
   aliveStates: () => Partial<Record<NpcVariant, boolean>>;
   setEnabled: (enabled: boolean) => void;
+  setDifficulty: (level: number) => void;
   dispose: () => void;
 };
 
@@ -98,9 +110,13 @@ export function createNpcManager(scene: THREE.Scene, navigation: Navigation, bas
   propUrl,
   onPlayerHit,
   onPlayerDamage = onPlayerHit,
+  onPlayerNearMiss,
   onAmmoPickup,
   isObscured = () => false
 }: NpcManagerOptions = {}): NpcManager {
+  // One shared tuning object for every bot: the behaviours read it live,
+  // so setDifficulty retunes the whole squad at once with no reset.
+  const tuning: NpcTuning = { ...NPC_TUNING };
   const texture = makeShadowTexture();
   const shadowGeometry = new THREE.PlaneGeometry(1, 1);
   const shadowMaterial = new THREE.MeshBasicMaterial({ map: texture, transparent: true, opacity: 0.55, depthWrite: false });
@@ -170,7 +186,7 @@ export function createNpcManager(scene: THREE.Scene, navigation: Navigation, bas
     scene.add(shadow, root);
     root.visible = shadow.visible = false;
     const npc: Npc = { variant, root, visual, prop, flash, flashTime: 0, volumes, shadow,
-      behavior: createNpcBehavior(random), health: createHealth(), joints: {}, active: false, segment: null, path: [], phase: 0 };
+      behavior: createNpcBehavior(random, tuning), health: createHealth(), joints: {}, active: false, segment: null, path: [], phase: 0 };
     npcs.push(npc);
     loadModel(`${baseUrl}${MODEL_VARIANTS[variant] ?? variant}.glb`).then((gltf) => {
       if (disposed) { disposeModel(gltf.scene, { disposeTextures: true }); return; }
@@ -323,7 +339,8 @@ export function createNpcManager(scene: THREE.Scene, navigation: Navigation, bas
       poseHands(npc);
       if (encounter.fire) {
         npc.flashTime = 0.09;
-        if (encounter.hit) onPlayerDamage?.(NPC_TUNING.damage, npc);
+        if (encounter.hit) onPlayerDamage?.(tuning.damage, npc);
+        else onPlayerNearMiss?.(distance);
       }
       npc.flash.visible = npc.flashTime > 0;
       if (npc.flash.visible) npc.flash.scale.setScalar(0.10 * npc.flashTime / 0.09);
@@ -341,11 +358,13 @@ export function createNpcManager(scene: THREE.Scene, navigation: Navigation, bas
         if (length > 0.001) npc.segment = { start, end: next.point, jump: next.jump, length, progress: 0 };
       }
     }
+    npc.tagged = Math.max(0, (npc.tagged ?? 0) - dt);
+    const speedScale = (npc.tagged ?? 0) > 0 ? TAG_SPEED_SCALE : 1;
     let traveled = 0;
     if (npc.segment) {
       const s = npc.segment;
       const previous = s.progress;
-      s.progress = Math.min(1, s.progress + dt * (s.jump ? JUMP_SPEED : WALK_SPEED) / s.length);
+      s.progress = Math.min(1, s.progress + dt * (s.jump ? JUMP_SPEED : WALK_SPEED) * speedScale / s.length);
       traveled = (s.progress - previous) * s.length;
       const t = s.progress;
       npc.root.position.set(
@@ -400,6 +419,38 @@ export function createNpcManager(scene: THREE.Scene, navigation: Navigation, bas
     },
     applyHit(hit, weapon) {
       if (!hit?.npc.health.apply(hit.zone, weapon)) return false;
+      hit.npc.tagged = TAG_SECONDS;
+      if (!hit.npc.health.alive) {
+        hit.npc.deadTime = 0;
+        hit.npc.segment = null;
+        hit.npc.path = [];
+        hit.npc.root.position.y = 0;
+        dropGun(hit.npc);
+      }
+      return true;
+    },
+    meleeTest(camera, range) {
+      if (!enabled) return null;
+      const forward = camera.getWorldDirection(new THREE.Vector3());
+      let closest: NpcHit | null = null;
+      for (const npc of npcs) {
+        if (!npc.active || !npc.health.alive) continue;
+        const point = npc.root.position.clone();
+        point.y += 1.05;
+        if (!inMeleeArc(camera.position, forward, point, range)) continue;
+        const distance = camera.position.distanceTo(point);
+        if (!closest || distance < closest.distance) closest = { npc, zone: "body", distance, point };
+      }
+      return closest;
+    },
+    applyMelee(hit, kind, attacker) {
+      if (!hit) return false;
+      // A heavy stab into an enemy's back — they are facing away from the
+      // attacker — kills outright.
+      const facing = { x: Math.sin(hit.npc.root.rotation.y), y: 0, z: Math.cos(hit.npc.root.rotation.y) };
+      const backstab = kind === "heavy" && attacker !== undefined && behindTarget(attacker, hit.npc.root.position, facing);
+      if (!hit.npc.health.applyDamage(backstab ? MAX_HEALTH : MELEE_DAMAGE[kind])) return false;
+      hit.npc.tagged = TAG_SECONDS;
       if (!hit.npc.health.alive) {
         hit.npc.deadTime = 0;
         hit.npc.segment = null;
@@ -415,6 +466,9 @@ export function createNpcManager(scene: THREE.Scene, navigation: Navigation, bas
       // reports dead and the scoreboard shows a skull for each of them.
       for (const npc of npcs) states[npc.variant] = enabled && (!npc.loaded || (npc.active && npc.health.alive));
       return states;
+    },
+    setDifficulty(level) {
+      Object.assign(tuning, tuningForDifficulty(level));
     },
     setEnabled(value) {
       enabled = value;

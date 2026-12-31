@@ -31,10 +31,11 @@ test('spread varies independently and the camera recovers after a pause', () => 
 })
 
 test('movement scales the whole pattern, and the AWP blooms only when moving', () => {
-  assert.equal(movementSpreadScale(true, false), 1)
-  assert.equal(movementSpreadScale(true, true), 2.5)
-  assert.equal(movementSpreadScale(false, false), 5)
-  assert.equal(movementSpreadScale(false, true), 5)
+  assert.equal(movementSpreadScale(true, false, true), 1)
+  assert.equal(movementSpreadScale(true, false, false), 0.25)
+  assert.equal(movementSpreadScale(true, true, true), 2.5)
+  assert.equal(movementSpreadScale(false, false, false), 5)
+  assert.equal(movementSpreadScale(false, true, true), 5)
   const plain = createSprayMotion(() => 0.5)
   const scaled = createSprayMotion(() => 0.5)
   let a

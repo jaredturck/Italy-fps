@@ -35,7 +35,13 @@ export type ViewModelPose = {
   notifyFire: () => void;
 };
 
-export function createViewModelPose(): ViewModelPose {
+export type ViewModelSight = {
+  height: number;
+  rearX: number;
+  depth: number;
+};
+
+export function createViewModelPose(sight: ViewModelSight = { height: SIGHT_HEIGHT, rearX: REAR_SIGHT_X, depth: REAR_SIGHT_DEPTH }): ViewModelPose {
   const motion = createViewModelMotion();
   const airMotion = createAirMotion();
   let aim = 0;
@@ -65,8 +71,8 @@ export function createViewModelPose(): ViewModelPose {
         aim,
         sprint,
         x: blend(restX, 0, aim) + (SPRINT_X - restX) * sprint + bob.x * sway * bobScale,
-        y: blend(-0.28, -SIGHT_HEIGHT * PROP_SCALE, aim) - SPRINT_Y_DROP * sprint + bob.y * sway * bobScale + air.y * (1 - aim * 0.5),
-        z: blend(-0.62, -REAR_SIGHT_DEPTH - REAR_SIGHT_X * PROP_SCALE, aim) + SPRINT_Z_PULL * sprint,
+        y: blend(-0.28, -sight.height * PROP_SCALE, aim) - SPRINT_Y_DROP * sprint + bob.y * sway * bobScale + air.y * (1 - aim * 0.5),
+        z: blend(-0.62, -sight.depth - sight.rearX * PROP_SCALE, aim) + SPRINT_Z_PULL * sprint,
         pitch: -0.025 * sway + SPRINT_PITCH * sprint + air.pitch * (1 - aim * 0.5),
         roll: bob.roll * sway * bobScale + SPRINT_ROLL * sprint,
         modelYaw: blend(-1.55, -Math.PI / 2, aim) + SPRINT_MODEL_YAW * sprint
