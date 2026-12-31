@@ -120,6 +120,23 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
       smokeEquipped = !smokeEquipped;
       onWeaponChange?.({ weapon: smokeEquipped ? "smoke" : weapons.weapon, scopeLevel: 0 });
     },
+    onSelectWeapon(target) {
+      fireControl.release();
+      if (target === "smoke") {
+        if (smokeEquipped) return;
+        weapons.resetAim();
+        smokeEquipped = true;
+        onWeaponChange?.({ weapon: "smoke", scopeLevel: 0 });
+        return;
+      }
+      const wasSmoke = smokeEquipped;
+      const before = weapons.weapon;
+      smokeEquipped = false;
+      weapons.selectWeapon(target);
+      // Leaving smoke for the gun already underneath changes nothing in the
+      // weapon state, so report the change from here.
+      if (wasSmoke && before === target) onWeaponChange?.({ weapon: target, scopeLevel: 0 });
+    },
     onReload() {
       if (!smokeEquipped) onReload?.();
     },

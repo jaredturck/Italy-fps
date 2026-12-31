@@ -215,3 +215,32 @@ test('smoke uses single clicks for short and long throws and stows cleanly', () 
     game.cleanup()
   }
 })
+
+test('number keys select weapons directly and 5 equips smoke', () => {
+  const game = setup()
+  try {
+    game.canvas.focus()
+    assert.equal(game.controller.weapon, 'rifle')
+    emit(game.windowTarget, 'keydown', { code: 'Digit2' })
+    assert.equal(game.controller.weapon, 'awp')
+    assert.deepEqual(game.equipment.at(-1), { weapon: 'awp', scopeLevel: 0 })
+    const changes = game.equipment.length
+    emit(game.windowTarget, 'keydown', { code: 'Digit2' })
+    assert.equal(game.controller.weapon, 'awp')
+    assert.equal(game.equipment.length, changes)
+    emit(game.windowTarget, 'keydown', { code: 'Digit1' })
+    assert.equal(game.controller.weapon, 'rifle')
+    emit(game.windowTarget, 'keydown', { code: 'Digit5' })
+    assert.equal(game.controller.weapon, 'smoke')
+    assert.deepEqual(game.equipment.at(-1), { weapon: 'smoke', scopeLevel: 0 })
+    emit(game.windowTarget, 'keydown', { code: 'Digit1' })
+    assert.equal(game.controller.weapon, 'rifle')
+    assert.deepEqual(game.equipment.at(-1), { weapon: 'rifle', scopeLevel: 0 })
+    emit(game.windowTarget, 'keydown', { code: 'Digit5' })
+    emit(game.windowTarget, 'keydown', { code: 'Digit2' })
+    assert.equal(game.controller.weapon, 'awp')
+    assert.deepEqual(game.equipment.at(-1), { weapon: 'awp', scopeLevel: 0 })
+  } finally {
+    game.cleanup()
+  }
+})

@@ -15,6 +15,7 @@ export type WeaponState = {
   clearHeld: () => void;
   resetAim: () => void;
   switchWeapon: () => void;
+  selectWeapon: (weapon: WeaponId) => void;
 };
 
 export const SCOPE_ZOOMS = Object.freeze([1, 2.5, 10]);
@@ -53,6 +54,13 @@ export function createWeaponState(onChange?: (change: WeaponChange) => void): We
     },
     switchWeapon() {
       weapon = weapon === "rifle" ? "awp" : "rifle";
+      scopeLevel = 0;
+      aimHeld = false;
+      notify();
+    },
+    selectWeapon(next: WeaponId) {
+      if (next === weapon) return;
+      weapon = next;
       scopeLevel = 0;
       aimHeld = false;
       notify();
