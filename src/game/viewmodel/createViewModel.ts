@@ -25,6 +25,7 @@ export type ViewModelPlayerState = {
   sprinting: boolean;
   weapon: WeaponId | "smoke";
   scopeLevel: number;
+  smokeCharge?: number;
 };
 
 export type ViewModel = {
@@ -64,6 +65,7 @@ export function createViewModel(urls: ViewModelUrls, fov: number): ViewModel {
   const body = createPlayerBody(bodyScene, urls.body);
   const awpMotion = createViewModelMotion();
   const awpAir = createAirMotion();
+  const smokeMotion = createViewModelMotion();
   const flashTexture = createFlashTexture();
   const flashes: Partial<Record<WeaponId, MuzzleFlash>> = {};
   const magazines: Partial<Record<WeaponId, THREE.Object3D | undefined>> = {};
@@ -135,8 +137,16 @@ export function createViewModel(urls: ViewModelUrls, fov: number): ViewModel {
     smokePivot.visible = player.weapon === "smoke";
     throwTime = Math.min(1, throwTime + Math.max(0, Math.min(delta, 0.1)) / 0.65);
     const throwOffset = Math.sin(throwTime * Math.PI) * (1 - throwTime);
-    smokePivot.position.set(Math.min(0.25, aspect * 0.22) + frame.x, -0.28 + frame.y + throwOffset * 0.19, -0.56 - throwOffset * 0.20);
-    smokePivot.rotation.set(-0.22 - throwOffset * 0.8, -0.35, -0.12);
+    // The smoke rests in its own spot with its own bob. Adding frame.x/frame.y
+    // here used to double up the rifle's rest offsets and push the canister
+    // below the bottom of the screen, hands and all.
+    const smokeBob = smokeMotion.update(distance, grounded, delta);
+    const smokeBobScale = 1 + 1.6 * frame.sprint;
+    // Holding a button charges the throw: the canister winds back towards
+    // the player as the charge builds, then the throw animation takes over.
+    const smokeCharge = player.smokeCharge ?? 0;
+    smokePivot.position.set(Math.min(0.25, aspect * 0.22) + smokeBob.x * smokeBobScale, -0.26 + smokeBob.y * smokeBobScale + throwOffset * 0.19 - smokeCharge * 0.05, -0.55 - throwOffset * 0.20 + smokeCharge * 0.07);
+    smokePivot.rotation.set(-0.22 - throwOffset * 0.8 - smokeCharge * 0.35, -0.35, -0.12 + smokeBob.roll * smokeBobScale);
     const bob = awpMotion.update(distance, grounded, delta);
     const air = awpAir.update(grounded, verticalSpeed, delta);
     const sprint = frame.sprint;
