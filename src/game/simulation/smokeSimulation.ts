@@ -16,6 +16,7 @@ export type SmokeSettings = {
   gravity: number;
   shortSpeed: number;
   longSpeed: number;
+  chargeBonus: number;
 };
 
 export const SMOKE: SmokeSettings = Object.freeze({
@@ -23,7 +24,7 @@ export const SMOKE: SmokeSettings = Object.freeze({
   heightRatio: 0.50,
   fuse: 1.35,
   maxFuse: 4,
-  lifetime: 16,
+  lifetime: 30,
   grow: 1.0,
   fade: 3,
   maxClouds: 4,
@@ -31,7 +32,8 @@ export const SMOKE: SmokeSettings = Object.freeze({
   bodyRadius: 0.10,
   gravity: 12,
   shortSpeed: 7.2,
-  longSpeed: 13.5
+  longSpeed: 13.5,
+  chargeBonus: 9
 });
 
 export type CloudSize = {
@@ -73,6 +75,7 @@ export type SmokeBody = {
   rotation: THREE.Euler;
   age: number;
   grounded: boolean;
+  bounce: number;
 };
 
 export type SmokeCloud = {
@@ -83,7 +86,7 @@ export type SmokeCloud = {
 export type SmokeSimulation = {
   throws: SmokeBody[];
   clouds: SmokeCloud[];
-  throw: (origin: THREE.Vector3, direction: THREE.Vector3, long?: boolean) => void;
+  throw: (origin: THREE.Vector3, direction: THREE.Vector3, long?: boolean, power?: number) => void;
   update: (delta: number) => void;
   obscures: (a: THREE.Vector3, b: THREE.Vector3) => boolean;
   clear: () => void;
@@ -106,7 +109,7 @@ export function createSmokeSimulation(layout: MapLayout): SmokeSimulation {
       p[axis] += v[axis] * dt;
       if (occupied(p)) {
         p[axis] = old;
-        v[axis] *= -0.38;
+        v[axis] *= -0.38 * body.bounce;
         v.y *= 0.9;
       }
     }
@@ -118,11 +121,11 @@ export function createSmokeSimulation(layout: MapLayout): SmokeSimulation {
       if (!vertical.grounded && !vertical.hitCeiling) p.y = oldY;
       if (vertical.grounded || (v.y < 0 && !occupied(p))) {
         body.grounded = true;
-        v.y = Math.abs(v.y) > 1.2 ? Math.abs(v.y) * 0.32 : 0;
+        v.y = Math.abs(v.y) > 1.2 ? Math.abs(v.y) * 0.32 * body.bounce : 0;
         const friction = Math.exp(-3.2 * dt);
         v.x *= friction;
         v.z *= friction;
-      } else v.y *= -0.35;
+      } else v.y *= -0.35 * body.bounce;
     }
     const spin = Math.hypot(v.x, v.z) / r;
     body.rotation.x += spin * dt * 0.7;
@@ -131,14 +134,18 @@ export function createSmokeSimulation(layout: MapLayout): SmokeSimulation {
 
   return {
     throws, clouds,
-    throw(origin, direction, long = false) {
+    throw(origin, direction, long = false, power = 0) {
       if (throws.length >= SMOKE.maxThrows) throws.shift();
-      const velocity = new THREE.Vector3().copy(direction).normalize().multiplyScalar(long ? SMOKE.longSpeed : SMOKE.shortSpeed);
+      // Holding the button charges the throw: power 0..1 adds speed, a bit
+      // more lift, and livelier bounces on top of the base throw.
+      const charge = THREE.MathUtils.clamp(power, 0, 1);
+      const speed = (long ? SMOKE.longSpeed : SMOKE.shortSpeed) + charge * SMOKE.chargeBonus;
+      const velocity = new THREE.Vector3().copy(direction).normalize().multiplyScalar(speed);
       // A slight lift also makes a level throw follow a visible arc.
-      velocity.y += 1.1;
+      velocity.y += 1.1 + charge * 0.9;
       throws.push({
         position: new THREE.Vector3().copy(origin), velocity,
-        rotation: new THREE.Euler(0, 0, 0), age: 0, grounded: false
+        rotation: new THREE.Euler(0, 0, 0), age: 0, grounded: false, bounce: 1 + charge * 0.6
       });
     },
     update(delta) {
