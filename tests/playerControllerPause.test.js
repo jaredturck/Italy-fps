@@ -28,6 +28,7 @@ function setup() {
   globalThis.window = windowTarget
   globalThis.document = documentTarget
   let pauses = 0
+  let clears = 0
   const shots = []
   const throws = []
   const equipment = []
@@ -40,12 +41,14 @@ function setup() {
     onFire: (shot) => shots.push(shot),
     onReload: undefined,
     canAim: () => true,
-    onThrowSmoke: (long) => throws.push(long),
+    onThrowSmoke: (long, power) => throws.push({ long, power }),
+    onClearDecals: () => { clears++ },
   })
   controller.setEnabled(true)
   return {
     windowTarget, documentTarget, canvas, camera, controller, shots, throws, equipment,
     get pauses() { return pauses },
+    get clears() { return clears },
     cleanup() {
       controller.dispose()
       delete globalThis.window
@@ -192,7 +195,7 @@ test('mouse input can offset the separate spray camera layer', () => {
   }
 })
 
-test('smoke uses single clicks for short and long throws and stows cleanly', () => {
+test('smoke throws on release and holding the button charges the throw', () => {
   const game = setup()
   try {
     game.canvas.focus()
@@ -200,9 +203,20 @@ test('smoke uses single clicks for short and long throws and stows cleanly', () 
     assert.equal(game.controller.weapon, 'smoke')
     assert.deepEqual(game.equipment.at(-1), { weapon: 'smoke', scopeLevel: 0 })
     emit(game.canvas, 'mousedown', { button: 0 })
-    game.controller.update(0.1)
+    emit(game.windowTarget, 'mouseup', { button: 0 })
+    assert.deepEqual(game.throws, [{ long: false, power: 0 }])
     emit(game.canvas, 'mousedown', { button: 2 })
-    assert.deepEqual(game.throws, [false, true])
+    for (let i = 0; i < 5; i++) game.controller.update(0.1)
+    assert.ok(Math.abs(game.controller.smokeCharge - 0.4) < 1e-9)
+    emit(game.windowTarget, 'mouseup', { button: 2 })
+    assert.equal(game.throws.length, 2)
+    assert.equal(game.throws[1].long, true)
+    assert.ok(Math.abs(game.throws[1].power - 0.4) < 1e-9)
+    emit(game.canvas, 'mousedown', { button: 0 })
+    for (let i = 0; i < 13; i++) game.controller.update(0.1)
+    emit(game.windowTarget, 'mouseup', { button: 0 })
+    assert.deepEqual(game.throws[2], { long: false, power: 1 })
+    assert.equal(game.controller.smokeCharge, 0)
     assert.equal(game.shots.length, 0)
     assert.equal(game.controller.aiming, false)
     emit(game.windowTarget, 'keydown', { code: 'KeyG', repeat: true })
@@ -240,6 +254,22 @@ test('number keys select weapons directly and 5 equips smoke', () => {
     emit(game.windowTarget, 'keydown', { code: 'Digit2' })
     assert.equal(game.controller.weapon, 'awp')
     assert.deepEqual(game.equipment.at(-1), { weapon: 'awp', scopeLevel: 0 })
+  } finally {
+    game.cleanup()
+  }
+})
+
+test('pressing C clears decals once per press', () => {
+  const game = setup()
+  try {
+    game.canvas.focus()
+    emit(game.windowTarget, 'keydown', { code: 'KeyC' })
+    assert.equal(game.clears, 1)
+    emit(game.windowTarget, 'keydown', { code: 'KeyC', repeat: true })
+    assert.equal(game.clears, 1)
+    emit(game.windowTarget, 'keyup', { code: 'KeyC' })
+    emit(game.windowTarget, 'keydown', { code: 'KeyC' })
+    assert.equal(game.clears, 2)
   } finally {
     game.cleanup()
   }

@@ -14,6 +14,7 @@ export type ImpactDecals = {
   setMap: (map: THREE.Object3D) => void;
   trace: (camera: THREE.PerspectiveCamera, ndc?: { x: number; y: number }) => THREE.Intersection | null;
   mark: (camera: THREE.PerspectiveCamera, surface?: THREE.Intersection | null) => boolean;
+  clear: () => void;
   dispose: () => void;
 };
 
@@ -132,6 +133,10 @@ export function createImpactDecals(scene: THREE.Scene): ImpactDecals {
         if (oldest) scene.remove(oldest);
       }
       return true;
+    },
+    clear() {
+      for (const mark of marks) scene.remove(mark);
+      marks.length = 0;
     },
     dispose() {
       for (const mark of marks) scene.remove(mark);

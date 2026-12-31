@@ -12,6 +12,9 @@ import type { FireShot } from "../simulation/fireControl.ts";
 import { createInputListeners } from "./inputListeners.ts";
 
 const STEP = 1 / 120;
+// Holding a mouse button with smoke equipped charges the throw; a full
+// charge takes this long, and the throw fires on release.
+const SMOKE_CHARGE_SECONDS = 1.25;
 
 const layout = layoutData as MapLayout;
 
@@ -32,13 +35,15 @@ export type PlayerControllerEvents = {
   onFire?: (shot: PlayerShot) => boolean | void;
   onReload?: () => void;
   canAim?: () => boolean;
-  onThrowSmoke?: (long: boolean) => void;
+  onThrowSmoke?: (long: boolean, power: number) => void;
+  onClearDecals?: () => void;
 };
 
 export type PlayerController = {
   state: PlayerState;
   aiming: boolean;
   sprinting: boolean;
+  smokeCharge: number;
   weapon: PlayerWeapon;
   scopeLevel: number;
   zoom: number;
@@ -55,7 +60,7 @@ export type PlayerController = {
 };
 
 export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.PerspectiveCamera, events: PlayerControllerEvents = {}): PlayerController {
-  const { onPause, onWeaponChange, onFire, onReload, canAim = () => true, onThrowSmoke } = events;
+  const { onPause, onWeaponChange, onFire, onReload, canAim = () => true, onThrowSmoke, onClearDecals } = events;
   const physics = createPlayerPhysics(createCollisionWorld(layout));
   const weapons = createWeaponState(onWeaponChange);
   let sensitivity = DEFAULT_SENSITIVITY;
@@ -70,6 +75,7 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
   let sprayYaw = 0;
   let smokeEquipped = false;
   let sprinting = false;
+  let chargeState: { long: boolean; seconds: number } | null = null;
   const fireControl = createFireControl((shot) => onFire?.(shot as PlayerShot));
   const currentShot = (): PlayerShot => ({ weapon: weapons.weapon, aimed: weapons.aiming || weapons.scopeLevel > 0 });
 
@@ -89,8 +95,17 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
   function releaseInput() {
     jumpQueued = false;
     accumulator = 0;
+    chargeState = null;
     fireControl.release();
     weapons.clearHeld();
+  }
+
+  function releaseSmokeThrow() {
+    if (!chargeState) return;
+    const { long } = chargeState;
+    const power = Math.min(1, chargeState.seconds / SMOKE_CHARGE_SECONDS);
+    chargeState = null;
+    onThrowSmoke?.(long, power);
   }
 
   function clearInput() {
@@ -111,17 +126,20 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
     onPause: () => onPause?.(),
     onSwitchWeapon() {
       fireControl.release();
+      chargeState = null;
       smokeEquipped = false;
       weapons.switchWeapon();
     },
     onToggleSmoke() {
       fireControl.release();
+      chargeState = null;
       weapons.resetAim();
       smokeEquipped = !smokeEquipped;
       onWeaponChange?.({ weapon: smokeEquipped ? "smoke" : weapons.weapon, scopeLevel: 0 });
     },
     onSelectWeapon(target) {
       fireControl.release();
+      chargeState = null;
       if (target === "smoke") {
         if (smokeEquipped) return;
         weapons.resetAim();
@@ -140,16 +158,21 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
     onReload() {
       if (!smokeEquipped) onReload?.();
     },
+    onClearDecals() {
+      onClearDecals?.();
+    },
     onPrimaryDown() {
-      if (smokeEquipped) onThrowSmoke?.(false);
-      else fireControl.press(currentShot);
+      if (smokeEquipped) {
+        if (!chargeState) chargeState = { long: false, seconds: 0 };
+      } else fireControl.press(currentShot);
     },
     onPrimaryUp() {
+      if (chargeState && !chargeState.long) releaseSmokeThrow();
       fireControl.release();
     },
     onSecondaryDown() {
       if (smokeEquipped) {
-        if (input.isActive()) onThrowSmoke?.(true);
+        if (input.isActive() && !chargeState) chargeState = { long: true, seconds: 0 };
         return;
       }
       if (!canAim()) return;
@@ -157,6 +180,7 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
       weapons.secondaryDown();
     },
     onSecondaryUp() {
+      if (chargeState?.long) releaseSmokeThrow();
       weapons.secondaryUp();
     },
     onInputCleared: releaseInput,
@@ -171,6 +195,7 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
     state: physics.state,
     get aiming() { return weapons.aiming; },
     get sprinting() { return sprinting; },
+    get smokeCharge() { return chargeState ? Math.min(1, chargeState.seconds / SMOKE_CHARGE_SECONDS) : 0; },
     get weapon() { return smokeEquipped ? "smoke" : weapons.weapon; },
     get scopeLevel() { return weapons.scopeLevel; },
     get zoom() { return weapons.zoom; },
@@ -221,6 +246,7 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
     update(delta) {
       if (!enabled) { sprinting = false; return 0; }
       fireControl.update(delta);
+      if (chargeState) chargeState.seconds = Math.min(SMOKE_CHARGE_SECONDS, chargeState.seconds + Math.max(0, Math.min(delta, 0.1)));
       if (input.consumeJumpPressed()) jumpQueued = true;
       input.consumeLookDelta();
       const keys = input.snapshot.keys;

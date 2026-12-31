@@ -12,6 +12,7 @@ export type InputHandlers = {
   onToggleSmoke: () => void;
   onSelectWeapon: (target: "rifle" | "awp" | "smoke") => void;
   onReload: () => void;
+  onClearDecals: () => void;
   onPrimaryDown: () => void;
   onPrimaryUp: () => void;
   onSecondaryDown: () => void;
@@ -112,6 +113,9 @@ export function createInputListeners(canvas: HTMLCanvasElement, handlers: InputH
     } else if (event.code === "KeyR" && !event.repeat) {
       event.preventDefault();
       handlers.onReload();
+    } else if (event.code === "KeyC" && !event.repeat) {
+      event.preventDefault();
+      handlers.onClearDecals();
     } else if (event.code === "Escape" && !event.repeat) {
       handlers.onPause();
     }
