@@ -85,6 +85,19 @@ export type SwapAudio = {
   dispose: () => void;
 };
 
+export type BmgAudio = {
+  playShot: () => void;
+  setVolume: (value: number) => void;
+  dispose: () => void;
+};
+
+const BMG_FILES = ["bmg-shot-1.mp3", "bmg-shot-2.mp3", "bmg-shot-3.mp3", "bmg-shot-4.mp3"];
+
+export function createBmgAudio(baseUrl: string, volume = 0.5): BmgAudio {
+  const bank = createSoundBank(baseUrl, BMG_FILES, volume);
+  return { playShot: bank.play, setVolume: bank.setVolume, dispose: bank.dispose };
+}
+
 const SWAP_FILES = ["weapon-swap-1.mp3", "weapon-swap-2.mp3"];
 
 export function createSwapAudio(baseUrl: string, volume = 0.5): SwapAudio {
