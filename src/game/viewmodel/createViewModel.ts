@@ -22,6 +22,7 @@ export type ViewModelUrls = {
 
 export type ViewModelPlayerState = {
   aiming: boolean;
+  sprinting: boolean;
   weapon: WeaponId | "smoke";
   scopeLevel: number;
 };
@@ -122,7 +123,7 @@ export function createViewModel(urls: ViewModelUrls, fov: number): ViewModel {
   }
 
   function update(distance: number, grounded: boolean, delta: number, player: ViewModelPlayerState, recoil: RecoilOffset, reloadProgress: number | null = null, pitch = 0, verticalSpeed = 0) {
-    const frame = pose.update(distance, grounded, delta, player.aiming, aspect, verticalSpeed);
+    const frame = pose.update(distance, grounded, delta, player.aiming, aspect, verticalSpeed, player.sprinting);
     const reload = reloadPose(reloadProgress);
     const rifleDip = player.weapon === "rifle" ? reload.dip : 0;
     const awpDip = player.weapon === "awp" ? reload.dip : 0;
@@ -138,8 +139,11 @@ export function createViewModel(urls: ViewModelUrls, fov: number): ViewModel {
     smokePivot.rotation.set(-0.22 - throwOffset * 0.8, -0.35, -0.12);
     const bob = awpMotion.update(distance, grounded, delta);
     const air = awpAir.update(grounded, verticalSpeed, delta);
-    awpPivot.position.set(Math.min(0.29, aspect * 0.26) + bob.x, -0.34 + bob.y + recoil.pitch * 0.18 - awpDip * 0.08, -0.65 + recoil.pitch * 0.7);
-    awpPivot.rotation.set(-0.025 + air.pitch + recoil.pitch * 1.15, recoil.yaw * 0.9, bob.roll - awpDip * 0.16);
+    const sprint = frame.sprint;
+    const bobScale = 1 + 1.6 * sprint;
+    const awpRestX = Math.min(0.29, aspect * 0.26);
+    awpPivot.position.set(awpRestX + (0.04 - awpRestX) * sprint + bob.x * bobScale, -0.34 - 0.05 * sprint + bob.y * bobScale + recoil.pitch * 0.18 - awpDip * 0.08, -0.65 + 0.07 * sprint + recoil.pitch * 0.7);
+    awpPivot.rotation.set(-0.025 + 0.16 * sprint + air.pitch + recoil.pitch * 1.15, recoil.yaw * 0.9 + 0.95 * sprint, bob.roll * bobScale + 0.30 * sprint - awpDip * 0.16);
     for (const [weapon, magazine] of Object.entries(magazines)) {
       if (!magazine) continue;
       const travel = player.weapon === weapon ? reload.travel : 0;
@@ -165,7 +169,7 @@ export function createViewModel(urls: ViewModelUrls, fov: number): ViewModel {
   return {
     scene, bodyScene, camera, resize, update,
     throwSmoke() { throwTime = 0; },
-    fire(weapon) { flashes[weapon]?.fire(); },
+    fire(weapon) { pose.notifyFire(); flashes[weapon]?.fire(); },
     clearFlashes() { for (const flash of Object.values(flashes)) flash?.reset(); },
     dispose() {
       disposed = true;

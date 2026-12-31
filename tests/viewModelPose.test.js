@@ -30,3 +30,17 @@ test('releasing aim smoothly returns to the right-hand resting pose', () => {
   assert.equal(frame.x, 0.28)
   assert.equal(frame.z, -0.62)
 })
+
+test('sprinting carries the gun across the chest and firing snaps it forward', () => {
+  const pose = createViewModelPose()
+  let frame
+  for (let i = 0; i < 120; i++) frame = pose.update(7 / 60, true, 1 / 60, false, 16 / 9, 0, true)
+  assert.ok(frame.sprint > 0.99)
+  assert.ok(frame.modelYaw > -1.0)
+  assert.ok(frame.x < 0.1)
+  pose.notifyFire()
+  frame = pose.update(7 / 60, true, 1 / 60, false, 16 / 9, 0, true)
+  assert.ok(frame.sprint < 0.9)
+  for (let i = 0; i < 120; i++) frame = pose.update(7 / 60, true, 1 / 60, false, 16 / 9, 0, true)
+  assert.ok(frame.sprint > 0.99)
+})

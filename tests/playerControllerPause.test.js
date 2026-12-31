@@ -134,18 +134,20 @@ test('capture click does not fire and aiming can fire with both buttons held', (
   }
 })
 
-test('holding either Shift slows movement and releasing it restores speed', () => {
+test('holding either Shift sprints and releasing it restores normal speed', () => {
   const game = setup()
   try {
     game.canvas.focus()
     emit(game.windowTarget, 'keydown', { code: 'KeyW' })
     emit(game.windowTarget, 'keydown', { code: 'ShiftRight' })
-    const slow = game.controller.update(0.1)
+    const sprint = game.controller.update(0.1)
+    assert.equal(game.controller.sprinting, true)
     emit(game.windowTarget, 'keyup', { code: 'ShiftRight' })
-    const fast = game.controller.update(0.1)
-    assert.ok(Math.abs(fast - slow * 2) < 0.001)
+    const normal = game.controller.update(0.1)
+    assert.equal(game.controller.sprinting, false)
+    assert.ok(Math.abs(normal - sprint * 0.6) < 0.001)
     emit(game.windowTarget, 'keydown', { code: 'ShiftLeft' })
-    assert.ok(Math.abs(game.controller.update(0.1) - slow) < 0.001)
+    assert.ok(Math.abs(game.controller.update(0.1) - sprint) < 0.001)
     emit(game.windowTarget, 'blur')
     assert.equal(game.controller.update(0.1), 0)
   } finally {
