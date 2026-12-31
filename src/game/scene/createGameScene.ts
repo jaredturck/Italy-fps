@@ -16,6 +16,7 @@ import type { NavMesh, NavigationPoint } from "../simulation/navigation.ts";
 import { createNpcManager } from "./npcManager.ts";
 import type { Npc, NpcManager } from "./npcManager.ts";
 import { VARIANTS } from "./npcAssets.ts";
+import type { NpcVariant } from "./npcAssets.ts";
 import { createScoreState } from "../simulation/scoreState.ts";
 import type { ScoreRow } from "../simulation/scoreState.ts";
 import { createHealth } from "../simulation/health.ts";
@@ -35,6 +36,10 @@ export type GameHit = {
   eliminated: boolean;
 };
 
+export type GameScoreRow = ScoreRow & {
+  alive: boolean;
+};
+
 export type GameEvents = {
   onPauseChange?: (paused: boolean) => void;
   onWeaponChange?: (change: PlayerWeaponChange) => void;
@@ -43,7 +48,7 @@ export type GameEvents = {
   onHealthChange?: (health: number) => void;
   onDamage?: () => void;
   onHit?: (hit: GameHit) => void;
-  onScoreChange?: (rows: ScoreRow[]) => void;
+  onScoreChange?: (rows: GameScoreRow[]) => void;
 };
 
 export type GameHandle = {
@@ -124,7 +129,18 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
   let disposed = false;
   let model: THREE.Group | undefined;
   function notifyAmmo() { onAmmoChange?.({ ...ammo.snapshot(selectedWeapon), reserve: ammo.reserveRounds(selectedWeapon) }); }
-  function notifyScore() { onScoreChange?.(score.snapshot()); }
+  let lastScoreSignature = "";
+  function notifyScore() {
+    const states = npcs?.aliveStates() ?? {};
+    const rows: GameScoreRow[] = score.snapshot().map((row) => ({
+      ...row,
+      alive: row.player ? health.alive : states[row.id as NpcVariant] ?? true
+    }));
+    const signature = rows.map((row) => `${row.id}:${row.kills}:${row.deaths}:${row.points}:${row.headshots}:${row.alive}`).join("|");
+    if (signature === lastScoreSignature) return;
+    lastScoreSignature = signature;
+    onScoreChange?.(rows);
+  }
   notifyScore();
   function weaponChanged(state: PlayerWeaponChange) {
     if (state.weapon === "smoke") {
@@ -284,6 +300,7 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
       smoke.update(dt);
     }
     if (!paused && health.alive) npcs?.update(dt, { ...player.state, speed: dt > 0 ? distance / dt : 0 });
+    notifyScore();
     if (!paused && ammo.update(dt)) notifyAmmo();
     zoom += (player.zoom - zoom) * (1 - Math.exp(-18 * dt));
     if (Math.abs(player.zoom - zoom) < 0.0001) zoom = player.zoom;

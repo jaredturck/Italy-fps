@@ -1,7 +1,7 @@
-import type { ScoreRow } from "../game/simulation/scoreState";
+import type { GameScoreRow } from "../game/scene/createGameScene";
 
 type ScoreboardProps = {
-  rows: ScoreRow[];
+  rows: GameScoreRow[];
 };
 
 export default function Scoreboard({ rows }: ScoreboardProps) {
@@ -22,7 +22,7 @@ export default function Scoreboard({ rows }: ScoreboardProps) {
           <tbody>
             {rows.map((row) => (
               <tr key={row.id} className={row.player ? "text-[#ffd98a] font-bold" : undefined}>
-                <td className="py-1 pr-4">{row.name}</td>
+                <td className="py-1 pr-4">{row.name}{!row.alive && <span className="ml-2" role="img" aria-label="Currently dead">☠</span>}</td>
                 <td className="py-1 px-3 text-right">{row.kills}</td>
                 <td className="py-1 px-3 text-right">{row.deaths}</td>
                 <td className="py-1 px-3 text-right">{row.headshots}</td>
@@ -31,7 +31,6 @@ export default function Scoreboard({ rows }: ScoreboardProps) {
             ))}
           </tbody>
         </table>
-        <p className="mt-3 text-center text-[11px] text-[#d1dfd5]">Head 25 · Body 10 · Legs &amp; feet 5 · Kill bonus 50</p>
       </div>
     </div>
   );

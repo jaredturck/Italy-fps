@@ -73,6 +73,7 @@ export type NpcManager = {
   update: (dt: number, player: NpcPlayerPosition) => void;
   hitTest: (camera: THREE.Camera, maxDistance?: number, ndc?: THREE.Vector2) => NpcHit | null;
   applyHit: (hit: NpcHit | null | undefined, weapon?: WeaponId) => boolean;
+  aliveStates: () => Partial<Record<NpcVariant, boolean>>;
   dispose: () => void;
 };
 
@@ -402,6 +403,11 @@ export function createNpcManager(scene: THREE.Scene, navigation: Navigation, bas
         dropGun(hit.npc);
       }
       return true;
+    },
+    aliveStates() {
+      const states: Partial<Record<NpcVariant, boolean>> = {};
+      for (const npc of npcs) states[npc.variant] = !npc.loaded || (npc.active && npc.health.alive);
+      return states;
     },
     dispose() {
       disposed = true;

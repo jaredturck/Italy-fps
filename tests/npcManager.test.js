@@ -145,6 +145,19 @@ test('a dead NPC leaves its gun: walking over it collects only when the reserve 
   manager.dispose()
 })
 
+test('aliveStates reports a killed NPC as dead until it respawns', async () => {
+  const { scene, layout, manager } = dropTestSetup()
+  await Promise.resolve()
+  await Promise.resolve()
+  manager.update(0.1, layout.spawn)
+  assert.equal(manager.aliveStates().ridge, true)
+  await killRidge(manager, scene, layout)
+  assert.equal(manager.aliveStates().ridge, false)
+  for (let i = 0; i < 90; i++) manager.update(0.1, layout.spawn)
+  assert.equal(manager.aliveStates().ridge, true)
+  manager.dispose()
+})
+
 test('a dropped gun despawns after 20 seconds untouched', async () => {
   const { scene, layout, manager } = dropTestSetup()
   await Promise.resolve()

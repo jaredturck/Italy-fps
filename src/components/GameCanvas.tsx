@@ -2,12 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import DefeatOverlay from "./DefeatOverlay";
 import Hud from "./Hud";
 import Scoreboard from "./Scoreboard";
-import type { ScoreRow } from "../game/simulation/scoreState";
 import PauseMenu from "./PauseMenu";
 import type { HudHit } from "./Hud";
 import { SCOPE_ZOOMS, scopeFov } from "../game/simulation/weaponState";
 import type { PlayerWeaponChange } from "../game/input/playerController";
-import type { GameAmmoChange, GameHandle } from "../game/scene/createGameScene";
+import type { GameAmmoChange, GameHandle, GameScoreRow } from "../game/scene/createGameScene";
 import { normalizeSensitivity, readSettings, saveSettings } from "../general/settings";
 import type { SettingsStorage } from "../general/settings";
 
@@ -19,7 +18,7 @@ type HudState = {
   health: number;
   damageCount: number;
   hit: HudHit;
-  score: ScoreRow[];
+  score: GameScoreRow[];
   error: string;
 };
 
