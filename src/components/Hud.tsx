@@ -45,7 +45,7 @@ export default function Hud({ isPaused, weapon, ammo, health, damageCount, hit, 
           <strong className="text-[15px]">{weapon.weapon === "smoke" ? "Smoke" : weapon.weapon === "rifle" ? "AK-47" : "AWP"}</strong>
           <span className="text-[11px] text-[#d1dfd5]">{weapon.weapon === "smoke" ? "G · Stow" : "Q · Switch · G · Smoke"}</span>
         </div>}
-      {weapon.weapon === "smoke" && <div className={`absolute right-4 bottom-4 z-[2] flex items-baseline gap-[7px] px-3 py-[7px] text-base [line-height:normal] text-[#d1dfd5] ${HUD_PANEL}`}>L · Short / R · Long</div>}
+      {weapon.weapon === "smoke" && <div className={`absolute right-4 bottom-4 z-[2] flex items-baseline gap-[7px] px-3 py-[7px] text-base [line-height:normal] text-[#d1dfd5] ${HUD_PANEL}`}>L · Short / R · Long · Hold to charge</div>}
       {weapon.weapon !== "smoke" && <div className={`absolute right-4 bottom-4 z-[2] flex items-baseline gap-[7px] px-3 py-[7px] text-base [line-height:normal] text-[#d1dfd5] ${HUD_PANEL}`} aria-label={`${ammo.rounds} loaded, ${ammo.reserve} rounds in reserve`}>
         <strong className="text-[#fffdf4] text-[26px]">{ammo.rounds}</strong><span className="opacity-65">/</span><span>{ammo.reserve}</span>
         {ammo.reloading && <small className="text-[11px]" role="status">Reloading</small>}

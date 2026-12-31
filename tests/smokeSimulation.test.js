@@ -81,3 +81,22 @@ test('limits active bodies and clouds and clears them on reset', () => {
   sim.clear()
   assert.equal(sim.clouds.length, 0)
 })
+
+test('a charged throw flies farther and bounces livelier than a plain one', () => {
+  function thrown(power) {
+    const sim = createSmokeSimulation(layout)
+    sim.throw(origin, forward, true, power)
+    return sim.throws[0]
+  }
+  const plain = thrown(0)
+  const charged = thrown(1)
+  assert.ok(charged.velocity.length() > plain.velocity.length() + 5)
+  assert.ok(charged.bounce > plain.bounce)
+  function landing(power) {
+    const sim = createSmokeSimulation(layout)
+    sim.throw(origin, forward, true, power)
+    for (let i = 0; i < 500 && !sim.clouds.length; i++) sim.update(0.01)
+    return sim.clouds[0].base.x
+  }
+  assert.ok(landing(1) > landing(0) + 5)
+})
