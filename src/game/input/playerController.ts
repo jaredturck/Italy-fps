@@ -41,8 +41,8 @@ export type PlayerControllerEvents = {
   onMelee?: (kind: MeleeKind) => void;
   onReload?: () => void;
   canAim?: () => boolean;
-  onThrowSmoke?: (long: boolean, power: number) => void;
-  onThrowFlash?: (long: boolean, power: number) => void;
+  onThrowSmoke?: (long: boolean, power: number, sprint: boolean) => void;
+  onThrowFlash?: (long: boolean, power: number, sprint: boolean) => void;
   onChargeStart?: (item: "smoke" | "flash") => void;
   onClearDecals?: () => void;
 };
@@ -53,7 +53,7 @@ export type PlayerController = {
   sprinting: boolean;
   moving: boolean;
   smokeCharge: number;
-  throwState: { long: boolean; power: number } | null;
+  throwState: { long: boolean; power: number; sprint: boolean } | null;
   weapon: PlayerWeapon;
   scopeLevel: number;
   zoom: number;
@@ -144,13 +144,13 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
     const power = Math.min(1, chargeState.seconds / SMOKE_CHARGE_SECONDS);
     chargeState = null;
     if (flashEquipped) {
-      onThrowFlash?.(long, power);
+      onThrowFlash?.(long, power, sprinting);
       // The flash is a one-shot opener: once it leaves the hand, the gun
       // that was underneath comes straight back up so the player can
       // shoot into the blind.
       flashEquipped = false;
       emitWeaponChange({ weapon: weapons.weapon, scopeLevel: 0, aiming: weapons.aiming, secondary: weapons.secondary });
-    } else onThrowSmoke?.(long, power);
+    } else onThrowSmoke?.(long, power, sprinting);
   }
 
   function clearInput() {
@@ -318,7 +318,7 @@ export function createPlayerController(canvas: HTMLCanvasElement, camera: THREE.
     get sprinting() { return sprinting; },
     get moving() { return moving; },
     get smokeCharge() { return chargeState ? Math.min(1, chargeState.seconds / SMOKE_CHARGE_SECONDS) : 0; },
-    get throwState() { return chargeState ? { long: chargeState.long, power: Math.min(1, chargeState.seconds / SMOKE_CHARGE_SECONDS) } : null; },
+    get throwState() { return chargeState ? { long: chargeState.long, power: Math.min(1, chargeState.seconds / SMOKE_CHARGE_SECONDS), sprint: sprinting } : null; },
     get weapon() { return smokeEquipped ? "smoke" : flashEquipped ? "flash" : knifeEquipped ? "knife" : weapons.weapon; },
     get scopeLevel() { return weapons.scopeLevel; },
     get zoom() { return weapons.zoom; },

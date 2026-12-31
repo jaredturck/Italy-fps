@@ -178,6 +178,56 @@ test('disabling bots hides them and makes them unhittable until re-enabled', asy
   manager.dispose()
 })
 
+test('on Harmless, bots patrol past a player in plain sight and never fire', async () => {
+  const scene = new THREE.Scene()
+  let seed = 7
+  const random = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0
+    return seed / 4294967296
+  }
+  // A square of open ground with perfect visibility, so only the
+  // difficulty setting can keep the peace.
+  const vertices = [[0, 0], [30, 0], [30, 30], [0, 30]]
+  const navigation = {
+    vertices, mainIsland: 0, jumpHeight: 1,
+    nearest: () => 0,
+    route: (start, goal) => [{ point: vertices[goal], jump: false }],
+    walkClear: () => true,
+    visibleBetween: () => true,
+    randomNode: (rand, from = -1) => (from < 0 ? 1 : (from + 1) % vertices.length),
+  }
+  let shots = 0
+  const manager = createNpcManager(scene, navigation, '', {
+    random,
+    loadModel: async () => ({ scene: new THREE.Group() }),
+    onPlayerDamage: () => { shots++ },
+    onPlayerNearMiss: () => { shots++ },
+  })
+  await Promise.resolve()
+  await Promise.resolve()
+  manager.setDifficulty(0)
+  manager.update(0.1, { x: 0, z: 0, speed: 0 })
+  const npc = scene.getObjectByName('NPC_ridge')
+  assert.ok(npc.visible)
+  const spawnedAt = npc.position.clone()
+  // Keep the player five metres in front of the bot, in plain sight.
+  const front = () => ({
+    x: npc.position.x + Math.sin(npc.rotation.y) * 5,
+    z: npc.position.z + Math.cos(npc.rotation.y) * 5,
+    speed: 0,
+  })
+  for (let i = 0; i < 30; i++) manager.update(0.1, front())
+  assert.equal(shots, 0)
+  // It never engaged: it just kept walking its patrol.
+  assert.ok(npc.position.distanceTo(spawnedAt) > 1)
+  // The same setup on Medium does start a fight, so the quiet above is
+  // the difficulty, not the setup.
+  manager.setDifficulty(0.5)
+  for (let i = 0; i < 40; i++) manager.update(0.1, front())
+  assert.ok(shots > 0)
+  manager.dispose()
+})
+
 test('a dropped gun despawns after 20 seconds untouched', async () => {
   const { scene, layout, manager } = dropTestSetup()
   await Promise.resolve()

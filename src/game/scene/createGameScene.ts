@@ -34,6 +34,7 @@ import type { MeleeKind } from "../simulation/melee.ts";
 import { createSmokeRenderer } from "./smokeRenderer.ts";
 import { createGunAudio, createSwapAudio, createBmgAudio, createWhooshAudio, createPlayerHitAudio } from "./gunAudio.ts";
 import { createItemAudio } from "./itemAudio.ts";
+import { applyMapTextures } from "./mapTextures.ts";
 
 export type GameAmmoChange = AmmoSnapshot & {
   reserve: number;
@@ -208,16 +209,16 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
       hitMarkers.spawn(hit.point.clone().addScaledVector(towardShooter, -0.04), killed ? "kill" : "hit");
     }
   }
-  function throwSmoke(long: boolean, power = 0) {
+  function throwSmoke(long: boolean, power = 0, sprint = false) {
     if (paused || !health.alive || !mapLoaded) return;
     const direction = camera.getWorldDirection(new THREE.Vector3());
-    smoke.throw(camera.position, direction, long, power);
+    smoke.throw(camera.position, direction, long, power, sprint);
     viewModel.throwSmoke();
   }
-  function throwFlash(long: boolean, power = 0) {
+  function throwFlash(long: boolean, power = 0, sprint = false) {
     if (paused || !health.alive || !mapLoaded) return;
     const direction = camera.getWorldDirection(new THREE.Vector3());
-    flash.throw(camera.position, direction, long, power);
+    flash.throw(camera.position, direction, long, power, sprint);
     viewModel.throwSmoke();
   }
   // A flashbang pops: everyone with a clear view of it — bots and the
@@ -352,6 +353,7 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
       }
     });
     scene.add(model);
+    applyMapTextures(model, `${import.meta.env.BASE_URL}textures/`);
     impacts.setMap(model);
     npcs = createNpcManager(scene, navigation, `${import.meta.env.BASE_URL}models/characters/`, {
       propUrl: `${import.meta.env.BASE_URL}models/vesper-72.glb`,
@@ -409,7 +411,7 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
       const origin = camera.position.clone().addScaledVector(direction, 0.35);
       origin.y -= 0.08;
       const isFlash = player.weapon === "flash";
-      const prediction = smoke.predict(origin, direction, charging.long, charging.power, isFlash ? FLASH_FUSE : SMOKE.maxFuse, isFlash ? undefined : SMOKE.fuse);
+      const prediction = smoke.predict(origin, direction, charging.long, charging.power, isFlash ? FLASH_FUSE : SMOKE.maxFuse, isFlash ? undefined : SMOKE.fuse, charging.sprint);
       trajectory.show(prediction.points, prediction.bounces, prediction.end, prediction.landed, camera.position);
     } else trajectory.hide();
     if (!paused && health.alive) npcs?.update(dt, { ...player.state, speed: dt > 0 ? distance / dt : 0 });

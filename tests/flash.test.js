@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { blindDuration, createFlashSimulation, FLASH_FUSE, FLASH_MAX_BLIND } from '../src/game/simulation/flashSimulation.ts'
-import { bounceImpact, createSmokeSimulation, SMOKE } from '../src/game/simulation/smokeSimulation.ts'
+import { bounceImpact, createSmokeSimulation, SMOKE, throwVelocity } from '../src/game/simulation/smokeSimulation.ts'
 
 const layout = {
   ground: [[-40, -40], [40, -40], [40, 40], [-40, 40]],
@@ -63,6 +63,27 @@ test('the throw prediction lands where the real throw blooms', () => {
   // reported bounce sits on the ground plane.
   assert.ok(prediction.bounces.length >= 1)
   for (const bounce of prediction.bounces) assert.ok(bounce.y < 0.3)
+})
+
+test('sprinting adds the sprint bonus to either throw, under a held charge', () => {
+  const direction = new THREE.Vector3(1, 0, 0)
+  const still = throwVelocity(direction, false, 0)
+  const running = throwVelocity(direction, false, 0, true)
+  assert.equal(running.velocity.x, still.velocity.x + SMOKE.sprintBonus)
+  // A quick throw on the run beats standing still but stays short of a
+  // fully held throw of either kind.
+  assert.ok(running.velocity.x > SMOKE.shortSpeed)
+  assert.ok(running.velocity.x < SMOKE.shortSpeed + SMOKE.chargeBonus)
+  assert.ok(running.velocity.x < SMOKE.longSpeed)
+  const runningLong = throwVelocity(direction, true, 0, true)
+  assert.equal(runningLong.velocity.x, SMOKE.longSpeed + SMOKE.sprintBonus)
+  assert.ok(runningLong.velocity.x < SMOKE.longSpeed + SMOKE.longChargeBonus)
+  // And the tracer agrees: a sprinting prediction lands further out.
+  const sim = createSmokeSimulation(layout)
+  const origin = new THREE.Vector3(0, 1.6, 0)
+  const standing = sim.predict(origin, direction, false, 0, SMOKE.maxFuse, SMOKE.fuse)
+  const sprinting = sim.predict(origin, direction, false, 0, SMOKE.maxFuse, SMOKE.fuse, true)
+  assert.ok(sprinting.end.x > standing.end.x)
 })
 
 test('bounceImpact reports reflections and ignores rolling', () => {

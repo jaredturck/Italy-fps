@@ -9,6 +9,7 @@ import type { PlayerWeaponChange } from "../game/input/playerController";
 import type { GameAmmoChange, GameHandle, GameScoreRow } from "../game/scene/createGameScene";
 import { normalizeBotDifficulty, normalizeSensitivity, readSettings, saveSettings } from "../general/settings";
 import type { SettingsStorage } from "../general/settings";
+import { startBackgroundMusic, stopBackgroundMusic } from "../game/scene/backgroundMusic";
 
 type HudState = {
   isPaused: boolean;
@@ -162,6 +163,7 @@ export default function GameCanvas() {
       cancelled = true;
       game?.dispose();
       gameRef.current = null;
+      stopBackgroundMusic();
     };
   }, []);
 
@@ -193,7 +195,7 @@ export default function GameCanvas() {
   return (
     <>
       <div className={`${CONTENT_WIDTH} relative`}>
-        <canvas ref={canvasRef} className={`block w-full bg-[#e2efec] rounded-[10px] shadow-[0_0_0_1px_#d4d9ce,0_8px_24px_#26342c12] cursor-grab [touch-action:none] active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-green focus-visible:[outline-offset:-2px] ${CANVAS_HEIGHTS}`} tabIndex={hud.isPaused ? -1 : 0} aria-label="Game map. Use WASD to move, G to equip smoke, R to reload, and Escape to pause." />
+        <canvas ref={canvasRef} className={`block w-full bg-[#e2efec] rounded-[10px] shadow-[0_0_0_1px_#d4d9ce,0_8px_24px_#26342c12] cursor-grab [touch-action:none] active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-green focus-visible:[outline-offset:-2px] ${CANVAS_HEIGHTS}`} onPointerDown={() => startBackgroundMusic(`${import.meta.env.BASE_URL}audio/background-music.mp3`)} tabIndex={hud.isPaused ? -1 : 0} aria-label="Game map. Use WASD to move, G to equip smoke, R to reload, and Escape to pause." />
         <Hud isPaused={hud.isPaused} weapon={hud.weapon} ammo={hud.ammo} health={hud.health} damageCount={hud.damageCount} scopedShot={hud.scopedShot} zoom={zoom} fov={scopeFov(zoom)} />
         {flashBlind && <FlashOverlay key={flashBlind.id} duration={flashBlind.duration} peak={flashBlind.peak} />}
         {showScoreboard && !hud.isPaused && <Scoreboard rows={hud.score} />}

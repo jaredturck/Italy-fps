@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createNpcBehavior, NPC_TUNING, tuningForDifficulty } from '../src/game/simulation/npcBehavior.ts'
+import { createNpcBehavior, difficultyBand, NPC_TUNING, tuningForDifficulty } from '../src/game/simulation/npcBehavior.ts'
 
 const npc = { x: 0, z: 0, yaw: 0 }
 const player = { x: 0, z: 10, speed: 0 }
@@ -62,6 +62,31 @@ test('difficulty 0.5 is exactly the current tuning, and the ends pull opposite w
   assert.ok(easy.accuracyScale < 1 && hard.accuracyScale > 1)
   assert.deepEqual(tuningForDifficulty(-3), easy)
   assert.deepEqual(tuningForDifficulty(7), hard)
+})
+
+test('the slider falls into five named bands', () => {
+  assert.deepEqual(difficultyBand(0), { name: 'Harmless', t: 0, harmless: true })
+  assert.deepEqual(difficultyBand(1), { name: 'Easy', t: 0.25, harmless: false })
+  assert.deepEqual(difficultyBand(25), { name: 'Easy', t: 0.25, harmless: false })
+  assert.deepEqual(difficultyBand(26), { name: 'Medium', t: 0.5, harmless: false })
+  assert.deepEqual(difficultyBand(50), { name: 'Medium', t: 0.5, harmless: false })
+  assert.deepEqual(difficultyBand(51), { name: 'Hard', t: 0.75, harmless: false })
+  assert.deepEqual(difficultyBand(75), { name: 'Hard', t: 0.75, harmless: false })
+  assert.deepEqual(difficultyBand(76), { name: 'Very Hard', t: 1, harmless: false })
+  assert.deepEqual(difficultyBand(100), { name: 'Very Hard', t: 1, harmless: false })
+})
+
+test('tuning is fixed within a band, and Medium is the original tuning', () => {
+  assert.deepEqual(tuningForDifficulty(0.5), NPC_TUNING)
+  // Anywhere inside a band plays exactly like the band's own step.
+  assert.deepEqual(tuningForDifficulty(0.26), tuningForDifficulty(0.5))
+  assert.deepEqual(tuningForDifficulty(0.05), tuningForDifficulty(0.25))
+  assert.deepEqual(tuningForDifficulty(0.99), tuningForDifficulty(1))
+  // The bands themselves are distinct steps either side of Medium.
+  assert.ok(tuningForDifficulty(0.25).reaction > NPC_TUNING.reaction)
+  assert.ok(tuningForDifficulty(0.75).reaction < NPC_TUNING.reaction)
+  assert.ok(tuningForDifficulty(0.25).damage < NPC_TUNING.damage)
+  assert.ok(tuningForDifficulty(0.75).damage > NPC_TUNING.damage)
 })
 
 test('out-of-range and unseen players cannot be engaged', () => {

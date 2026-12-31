@@ -23,12 +23,35 @@ export const NPC_TUNING: NpcTuning = Object.freeze({
 
 const clampLevel = (x: number): number => Math.max(0, Math.min(1, x));
 
-// Bot difficulty from the settings slider: 0 is easiest, 1 hardest, and
-// 0.5 reproduces NPC_TUNING exactly — the current game is the medium.
-// Easier bots react slower, turn slower, shoot less often, hit less and
-// hurt less; harder bots do the opposite on every axis.
+export type DifficultyBand = {
+  name: string;
+  t: number;
+  harmless: boolean;
+};
+
+// The difficulty slider's five named settings. The level here is the
+// slider's own value in points (0–100, as persisted in the settings).
+// Each band is a fixed step of the tuning scale, so a band plays
+// exactly the same wherever inside it the slider sits. Harmless is
+// its own thing rather than a tuning step: at 0 the bots never
+// engage at all (the NPC manager enforces that), so their tuning
+// never comes up.
+export function difficultyBand(level: number): DifficultyBand {
+  const value = Number.isFinite(level) ? Math.round(Math.max(0, Math.min(100, level))) : 50;
+  if (value <= 0) return { name: "Harmless", t: 0, harmless: true };
+  if (value <= 25) return { name: "Easy", t: 0.25, harmless: false };
+  if (value <= 50) return { name: "Medium", t: 0.5, harmless: false };
+  if (value <= 75) return { name: "Hard", t: 0.75, harmless: false };
+  return { name: "Very Hard", t: 1, harmless: false };
+}
+
+// Bot tuning for a difficulty given as a fraction (0 easiest, 1
+// hardest). The fraction selects a band — Medium (0.5) reproduces
+// NPC_TUNING exactly, the game as originally tuned. Easier bots react
+// slower, turn slower, shoot less often, hit less and hurt less;
+// harder bots do the opposite on every axis.
 export function tuningForDifficulty(level: number): NpcTuning {
-  const t = clampLevel(level);
+  const t = difficultyBand(clampLevel(level) * 100).t;
   return {
     range: NPC_TUNING.range,
     viewHalfAngle: NPC_TUNING.viewHalfAngle,

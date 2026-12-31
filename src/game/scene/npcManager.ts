@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { disposeModel } from "./modelResources.ts";
 import { createHealth, MAX_HEALTH } from "../simulation/health.ts";
 import type { Health, HitZone } from "../simulation/health.ts";
-import { createNpcBehavior, NPC_TUNING, tuningForDifficulty } from "../simulation/npcBehavior.ts";
+import { createNpcBehavior, difficultyBand, NPC_TUNING, tuningForDifficulty } from "../simulation/npcBehavior.ts";
 import type { NpcBehavior, NpcTuning } from "../simulation/npcBehavior.ts";
 import type { Navigation, NavVertex, RouteStep } from "../simulation/navigation.ts";
 import type { WeaponId } from "../simulation/weaponState.ts";
@@ -138,6 +138,7 @@ export function createNpcManager(scene: THREE.Scene, navigation: Navigation, bas
   const drops: { object: THREE.Group; time: number }[] = [];
   let disposed = false;
   let enabled = true;
+  let harmless = false;
   let propModel: THREE.Object3D | undefined;
   const flashGeometry = new THREE.IcosahedronGeometry(1, 0);
   const flashMaterial = new THREE.MeshBasicMaterial({ color: 0xffd483, toneMapped: false });
@@ -340,7 +341,11 @@ export function createNpcManager(scene: THREE.Scene, navigation: Navigation, bas
     npc.blinded = Math.max(0, (npc.blinded ?? 0) - dt);
     const blinded = npc.blinded > 0;
     if (wasBlinded && !blinded) poseHands(npc);
-    const visible = !blinded && distance <= NPC_TUNING.range &&
+    // On Harmless the bots never see the player at all: they stay on
+    // patrol, never engage and never fire — not even in retaliation,
+    // since being hit only damages and tags a bot; it never wakes its
+    // behaviour. Only sight starts a fight, and there is none.
+    const visible = !harmless && !blinded && distance <= NPC_TUNING.range &&
       navigation.visibleBetween?.(npcEye, playerEye) === true && !isObscured(npcEye, playerEye);
     const encounter = npc.behavior.update(dt, {
       x: position.x, z: position.z, yaw: npc.root.rotation.y
@@ -507,6 +512,9 @@ export function createNpcManager(scene: THREE.Scene, navigation: Navigation, bas
     },
     setDifficulty(level) {
       Object.assign(tuning, tuningForDifficulty(level));
+      // The scene passes the slider as a fraction; the band helper
+      // works in the slider's own points.
+      harmless = difficultyBand(level * 100).harmless;
     },
     setEnabled(value) {
       enabled = value;

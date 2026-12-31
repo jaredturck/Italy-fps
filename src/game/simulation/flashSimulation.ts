@@ -47,7 +47,7 @@ export type FlashBody = {
 
 export type FlashSimulation = {
   throws: FlashBody[];
-  throw: (origin: THREE.Vector3, direction: THREE.Vector3, long?: boolean, power?: number) => void;
+  throw: (origin: THREE.Vector3, direction: THREE.Vector3, long?: boolean, power?: number, sprint?: boolean) => void;
   // Advances the world and returns the points where flashbangs popped.
   update: (delta: number) => THREE.Vector3[];
   clear: () => void;
@@ -98,9 +98,9 @@ export function createFlashSimulation(layout: MapLayout, options: FlashSimulatio
 
   return {
     throws,
-    throw(origin, direction, long = false, power = 0) {
+    throw(origin, direction, long = false, power = 0, sprint = false) {
       if (throws.length >= FLASH_MAX_THROWS) throws.shift();
-      const { velocity, bounce } = throwVelocity(direction, long, power);
+      const { velocity, bounce } = throwVelocity(direction, long, power, sprint);
       throws.push({
         position: new THREE.Vector3().copy(origin), velocity,
         rotation: new THREE.Euler(0, 0, 0), age: 0, grounded: false, bounce

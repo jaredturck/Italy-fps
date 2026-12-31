@@ -18,6 +18,7 @@ export type SmokeSettings = {
   longSpeed: number;
   chargeBonus: number;
   longChargeBonus: number;
+  sprintBonus: number;
 };
 
 export const SMOKE: SmokeSettings = Object.freeze({
@@ -35,17 +36,22 @@ export const SMOKE: SmokeSettings = Object.freeze({
   shortSpeed: 7.2,
   longSpeed: 22,
   chargeBonus: 9,
-  longChargeBonus: 16
+  longChargeBonus: 16,
+  sprintBonus: 5
 });
 
 // The launch velocity and bounciness of a throw. Left click is the
 // short underarm throw; right click is the long overarm one — much
 // stronger by default, and a full charge throws at 38 m/s, far enough
 // to cross the whole map. Holding the button charges the throw: power
-// 0..1 adds speed, a bit more lift, and livelier bounces.
-export function throwVelocity(direction: THREE.Vector3, long: boolean, power: number): { velocity: THREE.Vector3; bounce: number } {
+// 0..1 adds speed, a bit more lift, and livelier bounces. Throwing
+// while sprinting adds a flat bonus on top of either throw — a quick
+// throw on the run lands further than the same throw standing still,
+// but short of a held charge, so it rewards momentum without
+// replacing the charge.
+export function throwVelocity(direction: THREE.Vector3, long: boolean, power: number, sprint = false): { velocity: THREE.Vector3; bounce: number } {
   const charge = THREE.MathUtils.clamp(power, 0, 1);
-  const speed = long ? SMOKE.longSpeed + charge * SMOKE.longChargeBonus : SMOKE.shortSpeed + charge * SMOKE.chargeBonus;
+  const speed = (long ? SMOKE.longSpeed + charge * SMOKE.longChargeBonus : SMOKE.shortSpeed + charge * SMOKE.chargeBonus) + (sprint ? SMOKE.sprintBonus : 0);
   const velocity = new THREE.Vector3().copy(direction).normalize().multiplyScalar(speed);
   // A slight lift also makes a level throw follow a visible arc.
   velocity.y += 1.1 + charge * 0.9;
@@ -109,8 +115,8 @@ export type ThrowPrediction = {
 export type SmokeSimulation = {
   throws: SmokeBody[];
   clouds: SmokeCloud[];
-  throw: (origin: THREE.Vector3, direction: THREE.Vector3, long?: boolean, power?: number) => void;
-  predict: (origin: THREE.Vector3, direction: THREE.Vector3, long: boolean, power: number, maxSeconds: number, bloomSeconds?: number) => ThrowPrediction;
+  throw: (origin: THREE.Vector3, direction: THREE.Vector3, long?: boolean, power?: number, sprint?: boolean) => void;
+  predict: (origin: THREE.Vector3, direction: THREE.Vector3, long: boolean, power: number, maxSeconds: number, bloomSeconds?: number, sprint?: boolean) => ThrowPrediction;
   update: (delta: number) => void;
   obscures: (a: THREE.Vector3, b: THREE.Vector3) => boolean;
   clear: () => void;
@@ -173,9 +179,9 @@ export function createSmokeSimulation(layout: MapLayout, options: SmokeSimulatio
 
   return {
     throws, clouds,
-    throw(origin, direction, long = false, power = 0) {
+    throw(origin, direction, long = false, power = 0, sprint = false) {
       if (throws.length >= SMOKE.maxThrows) throws.shift();
-      const { velocity, bounce } = throwVelocity(direction, long, power);
+      const { velocity, bounce } = throwVelocity(direction, long, power, sprint);
       throws.push({
         position: new THREE.Vector3().copy(origin), velocity,
         rotation: new THREE.Euler(0, 0, 0), age: 0, grounded: false, bounce
@@ -185,8 +191,8 @@ export function createSmokeSimulation(layout: MapLayout, options: SmokeSimulatio
     // throw itself — same gravity, same wall bounces — just computed
     // ahead of time. Stops at maxSeconds, at rest, or (when bloomSeconds
     // is given) at the moment a smoke would bloom on the ground.
-    predict(origin, direction, long = false, power = 0, maxSeconds = SMOKE.maxFuse, bloomSeconds) {
-      const { velocity, bounce } = throwVelocity(direction, long, power);
+    predict(origin, direction, long = false, power = 0, maxSeconds = SMOKE.maxFuse, bloomSeconds = undefined, sprint = false) {
+      const { velocity, bounce } = throwVelocity(direction, long, power, sprint);
       const body: SmokeBody = {
         position: origin.clone(), velocity,
         rotation: new THREE.Euler(0, 0, 0), age: 0, grounded: false, bounce
