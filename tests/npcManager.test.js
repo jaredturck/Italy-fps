@@ -87,3 +87,73 @@ test('NPCs spawn, walk, accept visible hits and respawn', async () => {
   manager.dispose()
   assert.equal(scene.children.length, 0)
 })
+
+function dropTestSetup(options = {}) {
+  const mesh = JSON.parse(readFileSync(new URL('../src/game/data/navmesh.json', import.meta.url)))
+  const layout = JSON.parse(readFileSync(new URL('../src/game/data/map-layout.json', import.meta.url)))
+  const nav = createNavigation(mesh, layout)
+  const scene = new THREE.Scene()
+  let seed = 42
+  const random = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0
+    return seed / 4294967296
+  }
+  const manager = createNpcManager(scene, nav, '', {
+    random,
+    loadModel: async () => ({ scene: new THREE.Group() }),
+    propUrl: 'prop.glb',
+    ...options,
+  })
+  return { scene, layout, manager }
+}
+
+async function killRidge(manager, scene, layout) {
+  manager.update(0.1, layout.spawn)
+  const npc = scene.getObjectByName('NPC_ridge')
+  assert.ok(npc.visible)
+  const camera = new THREE.PerspectiveCamera(65, 1, 0.08, 350)
+  camera.position.copy(npc.position).add(new THREE.Vector3(0, 1.68, 3))
+  camera.lookAt(npc.position.x, npc.position.y + 1.68, npc.position.z)
+  const hit = manager.hitTest(camera, 10)
+  assert.equal(hit?.zone, 'head')
+  const settled = scene.children.length
+  assert.equal(manager.applyHit(hit), true)
+  assert.equal(manager.applyHit(hit), true)
+  return { npc, settled }
+}
+
+test('a dead NPC leaves its gun: walking over it collects only when the reserve has room', async () => {
+  let pickups = 0
+  let accept = false
+  const { scene, layout, manager } = dropTestSetup({
+    onAmmoPickup: () => { pickups++; return accept },
+  })
+  await Promise.resolve()
+  await Promise.resolve()
+  const { npc, settled } = await killRidge(manager, scene, layout)
+  assert.equal(scene.children.length, settled + 1)
+  const dropAt = { x: npc.position.x, z: npc.position.z }
+  for (let i = 0; i < 50; i++) manager.update(0.1, layout.spawn)
+  assert.equal(scene.children.length, settled + 1)
+  assert.equal(pickups, 0)
+  manager.update(0.1, dropAt)
+  assert.equal(pickups, 1)
+  assert.equal(scene.children.length, settled + 1)
+  accept = true
+  manager.update(0.1, dropAt)
+  assert.equal(scene.children.length, settled)
+  manager.dispose()
+})
+
+test('a dropped gun despawns after 20 seconds untouched', async () => {
+  const { scene, layout, manager } = dropTestSetup()
+  await Promise.resolve()
+  await Promise.resolve()
+  const { settled } = await killRidge(manager, scene, layout)
+  assert.equal(scene.children.length, settled + 1)
+  for (let i = 0; i < 199; i++) manager.update(0.1, layout.spawn)
+  assert.equal(scene.children.length, settled + 1)
+  for (let i = 0; i < 2; i++) manager.update(0.1, layout.spawn)
+  assert.equal(scene.children.length, settled)
+  manager.dispose()
+})

@@ -22,7 +22,7 @@ import layoutData from "../data/map-layout.json";
 import type { MapLayout } from "../simulation/collisionWorld.ts";
 import { createSmokeSimulation } from "../simulation/smokeSimulation.ts";
 import { createSmokeRenderer } from "./smokeRenderer.ts";
-import { createGunAudio, createSwapAudio } from "./gunAudio.ts";
+import { createGunAudio, createSwapAudio, createBmgAudio } from "./gunAudio.ts";
 
 export type GameAmmoChange = AmmoSnapshot & {
   reserve: number;
@@ -95,6 +95,7 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
   const smokeVisuals = createSmokeRenderer(scene, smoke, `${import.meta.env.BASE_URL}models/smoke-prop.glb`);
   const gunAudio = createGunAudio(`${import.meta.env.BASE_URL}audio/`);
   const swapAudio = createSwapAudio(`${import.meta.env.BASE_URL}audio/`);
+  const bmgAudio = createBmgAudio(`${import.meta.env.BASE_URL}audio/`);
   let npcs: NpcManager | undefined;
   const impacts = createImpactDecals(scene);
   const player = createPlayerController(canvas, camera, {
@@ -153,6 +154,7 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
     const { weapon, aimed } = shot;
     if (!ammo.fire(weapon)) return false;
     if (weapon === "rifle") gunAudio.playShot();
+    if (weapon === "awp") bmgAudio.playShot();
     let ndc: { x: number; y: number } | undefined;
     if (weapon === "rifle") {
       const fired = spray.fire();
@@ -223,6 +225,11 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
     npcs = createNpcManager(scene, navigation, `${import.meta.env.BASE_URL}models/characters/`, {
       propUrl: `${import.meta.env.BASE_URL}models/vesper-72.glb`,
       onPlayerDamage: applyPlayerDamage,
+      onAmmoPickup: () => {
+        if (!ammo.refillReserve("rifle")) return false;
+        notifyAmmo();
+        return true;
+      },
       isObscured: smoke.obscures as (a: NavigationPoint, b: NavigationPoint) => boolean
     });
     renderer.shadowMap.needsUpdate = true;
@@ -303,6 +310,7 @@ export function createGameScene(canvas: HTMLCanvasElement, events: GameEvents = 
       smokeVisuals.dispose();
       gunAudio.dispose();
       swapAudio.dispose();
+      bmgAudio.dispose();
       sky.dispose();
       npcs?.dispose();
       renderer.setAnimationLoop(null);

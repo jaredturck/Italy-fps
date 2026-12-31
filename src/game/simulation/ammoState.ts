@@ -22,6 +22,7 @@ export type AmmoState = {
   fire: (weapon: WeaponId) => boolean;
   startReload: (weapon: WeaponId) => boolean;
   reserveRounds: (weapon: WeaponId) => number;
+  refillReserve: (weapon: WeaponId) => boolean;
   reset: () => void;
   reloading: boolean;
   progress: number | null;
@@ -80,6 +81,18 @@ export function createAmmoState(): AmmoState {
     reserveRounds(weapon) {
       const entry = inventory[weapon];
       return entry.rounds.reduce((sum, rounds, i) => sum + (i === entry.loaded ? 0 : rounds), 0);
+    },
+    refillReserve(weapon) {
+      const entry = inventory[weapon];
+      const capacity = AMMO_CONFIG[weapon].capacity;
+      let refilled = false;
+      for (let i = 0; i < entry.rounds.length; i++) {
+        if (i !== entry.loaded && entry.rounds[i] < capacity) {
+          entry.rounds[i] = capacity;
+          refilled = true;
+        }
+      }
+      return refilled;
     },
     reset() {
       reload = null;

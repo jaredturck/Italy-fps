@@ -72,3 +72,18 @@ test('reload animation leaves and returns to rest for both durations', () => {
   assert.ok(reloadPose(0.2).travel > 0 && reloadPose(0.2).travel < 1)
   assert.ok(reloadPose(0.8).travel > 0 && reloadPose(0.8).travel < 1)
 })
+
+test('refilling the reserve tops up spare magazines and leaves the loaded one alone', () => {
+  const ammo = createAmmoState()
+  assert.equal(ammo.refillReserve('rifle'), false)
+  for (let i = 0; i < 27; i++) ammo.fire('rifle')
+  assert.equal(ammo.snapshot('rifle').rounds, 3)
+  assert.equal(ammo.startReload('rifle'), true)
+  finishReload(ammo)
+  assert.equal(ammo.snapshot('rifle').rounds, 30)
+  assert.equal(ammo.reserveRounds('rifle'), 33)
+  assert.equal(ammo.refillReserve('rifle'), true)
+  assert.equal(ammo.reserveRounds('rifle'), 60)
+  assert.equal(ammo.snapshot('rifle').rounds, 30)
+  assert.equal(ammo.refillReserve('rifle'), false)
+})

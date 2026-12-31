@@ -13,6 +13,8 @@ import type { NpcModelLoader, NpcVariant } from "./npcAssets.ts";
 const WALK_SPEED = 1.8;
 const JUMP_SPEED = 2.5;
 const RESPAWN_SECONDS = 8;
+const DROP_SECONDS = 20;
+const DROP_PICKUP_RADIUS = 0.9;
 
 export type NpcPlayerPosition = {
   x: number;
@@ -33,6 +35,7 @@ export type NpcManagerOptions = {
   propUrl?: string;
   onPlayerHit?: (amount: number) => void;
   onPlayerDamage?: (amount: number) => void;
+  onAmmoPickup?: () => boolean;
   isObscured?: (a: NpcEyePoint, b: NpcEyePoint) => boolean;
 };
 
@@ -92,6 +95,7 @@ export function createNpcManager(scene: THREE.Scene, navigation: Navigation, bas
   propUrl,
   onPlayerHit,
   onPlayerDamage = onPlayerHit,
+  onAmmoPickup,
   isObscured = () => false
 }: NpcManagerOptions = {}): NpcManager {
   const texture = makeShadowTexture();
@@ -109,6 +113,7 @@ export function createNpcManager(scene: THREE.Scene, navigation: Navigation, bas
   const localX = new THREE.Vector3(1, 0, 0);
   const bend = new THREE.Quaternion();
   const npcs: Npc[] = [];
+  const drops: { object: THREE.Group; time: number }[] = [];
   let disposed = false;
   let propModel: THREE.Object3D | undefined;
   const flashGeometry = new THREE.IcosahedronGeometry(1, 0);
@@ -194,6 +199,24 @@ export function createNpcManager(scene: THREE.Scene, navigation: Navigation, bas
   }
   VARIANTS.forEach(makeNpc);
 
+  // A dead NPC leaves its rifle on the ground as an ammo pickup: it stays
+  // for DROP_SECONDS or until the player walks over it with room in the
+  // reserve (the scene's onAmmoPickup decides and reports the take).
+  function dropGun(npc: Npc) {
+    if (!propModel) return;
+    const yaw = new THREE.Group();
+    const tilt = new THREE.Group();
+    const model = propModel.clone(true);
+    model.scale.setScalar(0.36);
+    model.rotation.y = Math.PI / 2;
+    tilt.rotation.z = Math.PI / 2;
+    tilt.add(model);
+    yaw.add(tilt);
+    yaw.position.set(npc.root.position.x, 0.09, npc.root.position.z);
+    yaw.rotation.y = npc.root.rotation.y + 0.6;
+    scene.add(yaw);
+    drops.push({ object: yaw, time: 0 });
+  }
   function chooseSpawn(npc: Npc, player: NpcPlayerPosition): boolean {
     let index = -1;
     for (let attempt = 0; attempt < 80; attempt++) {
@@ -340,7 +363,19 @@ export function createNpcManager(scene: THREE.Scene, navigation: Navigation, bas
 
   return {
     update(dt, player) {
-      for (const npc of npcs) updateNpc(npc, Math.max(0, Math.min(dt, 0.1)), player);
+      const step = Math.max(0, Math.min(dt, 0.1));
+      for (const npc of npcs) updateNpc(npc, step, player);
+      for (let i = drops.length - 1; i >= 0; i--) {
+        const drop = drops[i];
+        drop.time += step;
+        const collected = drop.time < DROP_SECONDS && onAmmoPickup !== undefined &&
+          Math.hypot(player.x - drop.object.position.x, player.z - drop.object.position.z) <= DROP_PICKUP_RADIUS &&
+          onAmmoPickup();
+        if (drop.time >= DROP_SECONDS || collected) {
+          scene.remove(drop.object);
+          drops.splice(i, 1);
+        }
+      }
     },
     hitTest(camera, maxDistance = Infinity, ndc = new THREE.Vector2(0, 0)) {
       camera.updateMatrixWorld(true);
@@ -364,11 +399,14 @@ export function createNpcManager(scene: THREE.Scene, navigation: Navigation, bas
         hit.npc.segment = null;
         hit.npc.path = [];
         hit.npc.root.position.y = 0;
+        dropGun(hit.npc);
       }
       return true;
     },
     dispose() {
       disposed = true;
+      for (const drop of drops) scene.remove(drop.object);
+      drops.length = 0;
       for (const npc of npcs) {
         scene.remove(npc.root, npc.shadow);
         if (npc.model) disposeModel(npc.model, { disposeTextures: true });
