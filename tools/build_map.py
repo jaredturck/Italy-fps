@@ -399,6 +399,7 @@ courtcol=collection("08 • Courtyard")
 walls=Mesh()
 COLLISION_WALLS=[]
 COLLISION_WALL_HEIGHTS=[]
+COLLISION_POSTS=[]
 def wall(p,q,thickness,height,paint):
     a,b=xy(p),xy(q)
     height += len(COLLISION_WALLS)*.015  # Separate intersecting cap surfaces.
@@ -409,6 +410,13 @@ def wall(p,q,thickness,height,paint):
     nx,ny=-dy/length*thickness/2,dx/length*thickness/2
     COLLISION_WALLS.append([(a[0]+nx,a[1]+ny),(b[0]+nx,b[1]+ny),
                             (b[0]-nx,b[1]-ny),(a[0]-nx,a[1]-ny)])
+    # The visible posts at each wall end are wider than the wall and extend
+    # past its ends, so each one needs its own footprint in the layout.
+    half=(thickness+.16)/2
+    co,si=math.cos(angle),math.sin(angle)
+    for x,y in (a,b):
+        COLLISION_POSTS.append(([(x+hx*co-hy*si,y+hx*si+hy*co)
+            for hx,hy in ((-half,-half),(half,-half),(half,half),(-half,half))],height+.31))
     cx,cy=(a[0]+b[0])/2,(a[1]+b[1])/2
     walls.box((cx,cy,height/2),(length,thickness,height),paint,angle)
     walls.box((cx,cy,.16),(length+.08,thickness+.13,.32),STONE2,angle)
@@ -601,6 +609,9 @@ layout = {
     ] + [
         {"polygon": to_three(poly), "height": height}
         for poly,height in zip(COLLISION_WALLS,COLLISION_WALL_HEIGHTS)
+    ] + [
+        {"polygon": to_three(poly), "height": height}
+        for poly, height in COLLISION_POSTS
     ] + [bench_footprint(p) for p in [(610,555),(855,565),(700,455),(768,680)]],
     "circles": [
         {"x":xy(p)[0],"z":-xy(p)[1],"radius":radius,"height":height}
